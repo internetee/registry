@@ -226,4 +226,5 @@ class ReppV1DomainsUpdateTest < ActionDispatch::IntegrationTest
       expires_at: Time.zone.now + 5.days
     )
   end
+
 end
