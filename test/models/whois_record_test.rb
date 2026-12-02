@@ -30,6 +30,22 @@ class WhoisRecordTest < ActiveSupport::TestCase
     end
   end
 
+  def test_generated_json_has_empty_dnssec_ds_for_unsigned_domain
+    assert_equal [], @record.generated_json[:dnssec_ds]
+  end
+
+  def test_generated_json_has_dnssec_ds_for_signed_domain
+    key = dnskeys(:one)
+    key.update_columns(domain_id: @domain.id)
+    record = WhoisRecord.new(domain: @domain.reload)
+
+    expected = [{ 'key_tag' => key.ds_key_tag.to_i, 'algorithm' => key.ds_alg,
+                  'digest_type' => key.ds_digest_type, 'digest' => key.ds_digest }]
+    assert_equal expected, record.generate_json[:dnssec_ds]
+    assert_equal [2371, 13, 2, '39456058862EA09DD96992ED2BDAFAEDE8C7E949589E3DA903A46F4F9CD373EA'],
+                 expected.first.values
+  end
+
   def test_whois_record_has_no_disclaimer_if_Setting_is_blank
     Setting.stubs(:registry_whois_disclaimer, '') do
       refute(@record.json['disclaimer'])

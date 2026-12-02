@@ -83,6 +83,9 @@ class WhoisRecord < ApplicationRecord
     h[:nameservers_changed] = domain.nameservers.pluck(:updated_at).max.try(:to_s, :iso8601)
 
     h[:dnssec_keys]    = domain.dnskeys.map { |key| "#{key.flags} #{key.protocol} #{key.alg} #{key.public_key}" }
+    h[:dnssec_ds]      = domain.dnskeys.select { |key| key.ds_digest.present? }.map do |key|
+      { key_tag: key.ds_key_tag.to_i, algorithm: key.ds_alg, digest_type: key.ds_digest_type, digest: key.ds_digest }
+    end
     h[:dnssec_changed] = domain.dnskeys.pluck(:updated_at).max.try(:to_s, :iso8601) rescue nil
 
     h
