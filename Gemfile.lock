@@ -374,7 +374,8 @@ GEM
       activerecord (>= 6.0)
       request_store (~> 1.4)
     pdfkit (0.8.7.2)
-    pg (1.5.9)
+    pg (1.6.3)
+    pg (1.6.3-x86_64-linux)
     pg_query (5.1.0)
       google-protobuf (>= 3.22.3)
     pghero (3.1.0)
@@ -526,7 +527,7 @@ GEM
     websocket-driver (0.7.6)
       websocket-extensions (>= 0.1.0)
     websocket-extensions (0.1.5)
-    whenever (1.1.2)
+    whenever (1.1.3)
       chronic (>= 0.6.3)
     wkhtmltopdf-binary (0.12.6.6)
     xpath (3.2.0)
@@ -583,7 +584,7 @@ DEPENDENCIES
   openssl
   paper_trail (~> 14.0)
   pdfkit
-  pg (= 1.5.9)
+  pg (= 1.6.3)
   pg_query (>= 2.2)
   pghero
   pry (= 0.15.2)
@@ -608,7 +609,7 @@ DEPENDENCIES
   uglifier
   validates_email_format_of (= 1.8.2)
   webmock
-  whenever (= 1.1.2)
+  whenever (= 1.1.3)
   wkhtmltopdf-binary (~> 0.12.6.1)
 
 BUNDLED WITH

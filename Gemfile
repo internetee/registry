@@ -18,7 +18,7 @@ gem 'figaro', '~> 1.2'
 
 # model related
 gem 'paper_trail', '~> 14.0'
-gem 'pg', '1.5.9'
+gem 'pg', '1.6.3'
 # 1.8 is for Rails < 5.0
 gem 'ransack', '~> 4.0.0'
 gem 'truemail', '~> 3.0' # validates email by regexp, mail server existence and address existence
@@ -45,7 +45,7 @@ gem 'dnsruby', '~> 1.61'
 gem 'isikukood' # for EE-id validation
 gem 'money-rails'
 gem 'simpleidn', '0.2.3' # For punycode
-gem 'whenever', '1.1.2', require: false
+gem 'whenever', '1.1.3', require: false
 
 # country listing
 gem 'countries', require: 'countries/global'

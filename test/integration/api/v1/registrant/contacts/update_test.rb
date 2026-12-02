@@ -238,6 +238,22 @@ class RegistrantApiV1ContactUpdateTest < ActionDispatch::IntegrationTest
     assert_equal %w[phone], @contact.disclosed_attributes
   end
 
+  def test_legal_person_with_stored_name_and_email_disclosure_can_update_contact_details
+    @contact = contacts(:acme_ltd)
+    @contact.update!(disclosed_attributes: %w[name email])
+
+    patch api_v1_registrant_contact_path(@contact.uuid),
+          params: { disclosed_attributes: %w[name email], registrant_publishable: false,
+                    email: 'new-email@acme.test', phone: '+372.5279040' },
+          as: :json,
+          headers: { 'HTTP_AUTHORIZATION' => auth_token }
+    @contact.reload
+
+    assert_response :ok
+    assert_equal 'new-email@acme.test', @contact.email
+    assert_equal '+372.5279040', @contact.phone
+  end
+
   def test_registrant_publishable_change_when_true
     @contact = contacts(:acme_ltd)
     @contact.update!(registrant_publishable: false)

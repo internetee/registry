@@ -8,6 +8,7 @@ en:
         admin_users: Admin users
         rdap_privilege_grants: RDAP privilege grants
         prices: Prices
+        reservation_invoices: Reservation invoices
         archive: Archive
         domain_history: Domain history
         contact_history: Contact history
