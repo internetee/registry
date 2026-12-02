@@ -3,16 +3,17 @@ module Api
     module Internal
       module Rdap
         class GrantsController < BaseController
-          # GET /api/v1/internal/rdap/grants/active?subject=:eeid_subject
+          # GET /api/v1/internal/rdap/grants/active  (X-Rdap-Subject: :eeid_subject)
           #
           # Resolve the single active privileged-access grant for an eeID
           # subject. "Active" is computed server-side (RdapPrivilegeGrant
           # .active_for_subject); on multiple active grants the latest valid_from
           # wins. Fail-closed: no active grant -> 404 (RDAP never escalates to
           # privileged). The subject is sensitive PII (a national id): read it
-          # from the query string, never from the path, and do not log it.
+          # from the X-Rdap-Subject header (see BaseController#rdap_subject), never
+          # from the path, and do not log it.
           def active
-            grant = RdapPrivilegeGrant.active_for_subject(params[:subject]).first
+            grant = RdapPrivilegeGrant.active_for_subject(rdap_subject).first
 
             if grant
               render json: serialize(grant), status: :ok

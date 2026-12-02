@@ -10,12 +10,15 @@ module Api
         #
         # `token_hash` everywhere is that keyed HMAC-SHA-256 digest — the store key
         # and the request-time lookup key. The subject is sensitive PII (a national
-        # id): read it from the request body / query string, never from the path,
+        # id): read it from the request body or, on GET, the X-Rdap-Subject header;
+        # never from the path,
         # and never log it (filtered in filter_parameter_logging.rb).
         class TokensController < BaseController
           # POST /api/v1/internal/rdap/tokens
           # Persist a freshly minted token. Body: token_hash, subject, token_class,
-          # expires_at (required); label, issued_at (optional). Returns the stored row.
+          # expires_at (required); label, issued_at (optional). Returns the stored row,
+          # or 409 {"error":"token_limit"} when the subject already holds
+          # RdapApiToken::MAX_ACTIVE_MACHINE_TOKENS active machine tokens.
           def create
             token = RdapApiToken.new(
               token_hash:  params[:token_hash],

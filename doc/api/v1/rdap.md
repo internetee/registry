@@ -26,7 +26,7 @@ on the existing internal peer API `app/controllers/api/v1/accreditation_center/`
 | `GET /api/v1/internal/rdap/domains/:name` | full privileged domain (PII + glue + DNSSEC) | direct read of normalized tables |
 | `GET /api/v1/internal/rdap/registrars/:code` | `{code, name, phone, website}` only | entity endpoint source |
 | `GET /api/v1/internal/rdap/nameservers/:host` | `{hostname, hostname_puny}` DISTINCT | nameserver endpoint source |
-| `GET /api/v1/internal/rdap/grants/active?subject=:s` | the single active grant, or 404 | local `rdap_privileged_grants` table |
+| `GET /api/v1/internal/rdap/grants/active` (header `X-Rdap-Subject: :s`) | the single active grant, or 404 | local `rdap_privileged_grants` table |
 | `POST /api/v1/internal/rdap/grants/:id/touch` (optional) | 204 — best-effort `last_used_at` | best-effort touch |
 
 ## Global rules (review gate — all CRITICAL)
@@ -99,7 +99,11 @@ Match `hostname OR hostname_puny`; **DISTINCT-collapse** to one result (a host s
 no global unique, only `(domain_id, hostname)`, `structure.sql:4222`). Emit **only**
 `{hostname, hostname_puny}`. No glue, no domain list (prevents enumeration).
 
-### 4. Active grant — `GET /api/v1/internal/rdap/grants/active?subject=:s`
+### 4. Active grant — `GET /api/v1/internal/rdap/grants/active`
+Subject in the request header `X-Rdap-Subject: :s`. The `?subject=:s` query parameter is
+**deprecated** and still accepted only for older RDAP versions (the header wins when both are
+sent): query strings land in ingress/load-balancer access logs, so new callers MUST use the header.
+
 `:s` is the **dash-free** country-prefixed eeID subject `EE38001085718` (matches `users.subject`,
 `db/migrate/20260601120000_add_subject_to_users.rb`; NOT the dashed `RegistrantUser.registrant_ident`).
 Net-new — nothing in the registry maps to this (no police/cert/ria/eis_internal concept today).
@@ -113,7 +117,18 @@ Server computes "active" authoritatively: `status='active'` AND `valid_from<=now
 ```
 
 404 `{ "message": "No active grant" }` when none active (RDAP fails closed → never privileged).
-`subject` via query string (PII — keep out of path/logs). Never emit a national-id secret.
+`subject` in the `X-Rdap-Subject` header (PII — keep out of path, query string and logs; `subject`
+is in `config.filter_parameters`). Never emit a national-id secret.
+
+### Token list — `GET /api/v1/internal/rdap/tokens`
+Header `X-Rdap-Subject: :s` → 200 JSON array of the subject's tokens (metadata only, newest
+first). The `?subject=:s` query parameter is **deprecated**, accepted only for older RDAP versions.
+
+### Token create cap — `POST /api/v1/internal/rdap/tokens`
+At most 5 active (unrevoked, unexpired) `machine` tokens per subject. The count and the insert run
+in one transaction under `pg_advisory_xact_lock(hashtext('rdap_token_cap:' || subject))`, so
+concurrent creates cannot exceed the cap. A sixth machine token → **409** `{"error":"token_limit"}`.
+`session` tokens are never refused by the cap.
 
 ## Implementation plan (this repo)
 

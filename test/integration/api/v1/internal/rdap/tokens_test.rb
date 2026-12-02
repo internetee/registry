@@ -109,6 +109,26 @@ class ApiV1InternalRdapTokensTest < ApplicationIntegrationTest
     assert_not_includes json.map { |t| t[:token_hash] }, rdap_api_tokens(:other_subject_active).token_hash
   end
 
+  def test_index_reads_subject_from_header
+    get '/api/v1/internal/rdap/tokens', params: { subject: 'EE38001085718' }, headers: @header
+    expected = JSON.parse(response.body)
+
+    get '/api/v1/internal/rdap/tokens', headers: @header.merge('X-Rdap-Subject' => 'EE38001085718')
+
+    assert_response :ok
+    assert expected.any?
+    assert_equal expected, JSON.parse(response.body)
+  end
+
+  def test_index_header_wins_over_query_param
+    get '/api/v1/internal/rdap/tokens', params: { subject: 'EE38001085718' },
+                                        headers: @header.merge('X-Rdap-Subject' => 'EE10001001000')
+    json = JSON.parse(response.body, symbolize_names: true)
+
+    assert_response :ok
+    assert_equal([rdap_api_tokens(:other_subject_active).token_hash], json.map { |t| t[:token_hash] })
+  end
+
   # ---- revoke -------------------------------------------------------------
 
   def test_revoke_makes_token_inactive

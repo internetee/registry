@@ -99,6 +99,38 @@ class ApiV1InternalRdapGrantsTest < ApplicationIntegrationTest
     assert_equal 'Grant not found', json[:message]
   end
 
+  def test_returns_active_grant_for_subject_in_header
+    get '/api/v1/internal/rdap/grants/active',
+        headers: @header.merge('X-Rdap-Subject' => 'EE38001085718')
+    json = JSON.parse(response.body, symbolize_names: true)
+
+    assert_response :ok
+    assert_equal 'EE38001085718', json[:eeid_subject]
+    assert_equal 'active', json[:status]
+  end
+
+  def test_header_wins_over_query_param
+    get '/api/v1/internal/rdap/grants/active', params: { subject: 'EE38001085718' },
+                                               headers: @header.merge('X-Rdap-Subject' => 'EE00000000000')
+
+    assert_response :not_found
+  end
+
+  def test_unknown_subject_in_header_returns_not_found
+    get '/api/v1/internal/rdap/grants/active',
+        headers: @header.merge('X-Rdap-Subject' => 'EE00000000000')
+    json = JSON.parse(response.body, symbolize_names: true)
+
+    assert_response :not_found
+    assert_equal 'No active grant', json[:message]
+  end
+
+  def test_missing_subject_returns_not_found
+    get '/api/v1/internal/rdap/grants/active', headers: @header
+
+    assert_response :not_found
+  end
+
   private
 
   def assert_no_active_grant(subject)

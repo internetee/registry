@@ -54,6 +54,13 @@ module Api
           render_error(exception.message, :internal_server_error)
         end
 
+        # eeID subject (national id) for GET lookups. The header keeps it out of the
+        # URL, which ingress/load-balancer access logs record. The ?subject= query
+        # param is the fallback only for older RDAP versions that still send it.
+        def rdap_subject
+          request.headers['X-Rdap-Subject'].presence || params[:subject]
+        end
+
         def render_error(message, status)
           render json: { message: message }, status: status
         end
