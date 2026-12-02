@@ -68,7 +68,46 @@ class RdapApiTokenTest < ActiveSupport::TestCase
     assert_equal original_expiry.to_i, token.expires_at.to_i
   end
 
+  def test_save_with_cap_refuses_sixth_active_machine_token
+    create_machine_tokens('EE38001085718', 4) # + machine_active fixture = 5
+
+    token = build_token(token_hash: 'digest-sixth', token_class: 'machine')
+    assert_raises(RdapApiToken::TokenLimitReached) { token.save_with_cap }
+    assert_not token.persisted?
+  end
+
+  def test_save_with_cap_never_refuses_session_tokens
+    create_machine_tokens('EE38001085718', 4)
+
+    assert build_token(token_hash: 'digest-session-new').save_with_cap
+  end
+
+  def test_save_with_cap_ignores_revoked_and_expired_machine_tokens
+    create_machine_tokens('EE38001085718', 3)
+    create_machine_tokens('EE38001085718', 1, prefix: 'revoked', revoked_at: 1.hour.ago)
+    create_machine_tokens('EE38001085718', 1, prefix: 'expired', expires_at: 1.hour.ago)
+
+    assert build_token(token_hash: 'digest-fifth', token_class: 'machine').save_with_cap
+  end
+
+  def test_save_with_cap_is_per_subject
+    create_machine_tokens('EE38001085718', 4)
+
+    assert build_token(token_hash: 'digest-other', subject: 'EE10001001000', token_class: 'machine').save_with_cap
+  end
+
+  def test_save_with_cap_returns_false_on_invalid_token
+    assert_not build_token(token_class: 'root').save_with_cap
+  end
+
   private
+
+  def create_machine_tokens(subject, count, prefix: 'cap', **attrs)
+    count.times do |i|
+      build_token(token_hash: "digest-#{prefix}-#{subject}-#{i}", subject: subject,
+                  token_class: 'machine', **attrs).save!
+    end
+  end
 
   def build_token(overrides = {})
     RdapApiToken.new({
@@ -78,5 +117,44 @@ class RdapApiTokenTest < ActiveSupport::TestCase
       issued_at: Time.zone.now,
       expires_at: 8.hours.from_now,
     }.merge(overrides))
+  end
+end
+
+# Real concurrency: committed rows and one DB connection per thread, so the
+# advisory lock is what keeps racing creates under the cap.
+class RdapApiTokenCapConcurrencyTest < ActiveSupport::TestCase
+  self.use_transactional_tests = false
+
+  SUBJECT = 'EE00000CAPRACE'.freeze
+
+  def teardown
+    RdapApiToken.where(subject: SUBJECT).delete_all
+    super
+  end
+
+  def test_concurrent_machine_creates_never_exceed_cap
+    3.times { |i| new_machine_token("race-seed-#{i}").save! }
+
+    results = Array.new(4) do |i|
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          new_machine_token("race-#{i}").save_with_cap
+        rescue RdapApiToken::TokenLimitReached
+          :limit
+        end
+      end
+    end.map(&:value)
+
+    assert_equal 2, results.count(true)
+    assert_equal 2, results.count(:limit)
+    assert_equal RdapApiToken::MAX_ACTIVE_MACHINE_TOKENS,
+                 RdapApiToken.for_subject(SUBJECT).where(token_class: 'machine').active.count
+  end
+
+  private
+
+  def new_machine_token(hash)
+    RdapApiToken.new(token_hash: "digest-#{hash}", subject: SUBJECT, token_class: 'machine',
+                     issued_at: Time.zone.now, expires_at: 1.day.from_now)
   end
 end

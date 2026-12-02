@@ -13,6 +13,9 @@
 #   * `label` is caller-supplied free text; treat it as opaque, never as PII.
 class RdapApiToken < ApplicationRecord
   TOKEN_CLASSES = %w[session machine].freeze
+  MAX_ACTIVE_MACHINE_TOKENS = 5
+
+  class TokenLimitReached < StandardError; end
 
   validates :token_hash, presence: true, uniqueness: true
   validates :subject, presence: true
@@ -25,11 +28,31 @@ class RdapApiToken < ApplicationRecord
   # A revoked / expired / unknown digest all resolve to "no row" for the caller,
   # with no visible distinction (non-enumeration is a privacy property).
   scope :active_by_hash, lambda { |token_hash, now = Time.zone.now|
-    where(token_hash: token_hash, revoked_at: nil)
-      .where('expires_at IS NULL OR expires_at > ?', now)
+    active(now).where(token_hash: token_hash)
   }
 
   scope :for_subject, ->(subject) { where(subject: subject) }
+
+  scope :active, lambda { |now = Time.zone.now|
+    where(revoked_at: nil).where('expires_at IS NULL OR expires_at > ?', now)
+  }
+
+  # Save a new token, refusing a machine token when the subject already holds
+  # MAX_ACTIVE_MACHINE_TOKENS active ones. The per-subject advisory lock is taken
+  # first in the same transaction, so it serializes concurrent creates even when
+  # the subject has no rows yet (row locks would miss the phantom inserts).
+  # Session tokens (minted at login) are never refused. Returns save's boolean;
+  # raises TokenLimitReached when the cap is hit.
+  def save_with_cap
+    transaction do
+      self.class.connection.execute(
+        self.class.sanitize_sql(['SELECT pg_advisory_xact_lock(hashtext(?))', "rdap_token_cap:#{subject}"])
+      )
+      raise TokenLimitReached if machine_cap_reached?
+
+      save
+    end
+  end
 
   # Idempotent single-token revoke: stamp revoked_at once; leave an already-revoked
   # row untouched so its original revocation time is preserved.
@@ -37,6 +60,11 @@ class RdapApiToken < ApplicationRecord
     return if revoked_at.present?
 
     update_columns(revoked_at: at)
+  end
+
+  def machine_cap_reached?
+    token_class == 'machine' &&
+      self.class.for_subject(subject).where(token_class: 'machine').active.count >= MAX_ACTIVE_MACHINE_TOKENS
   end
 
   # Record last use — last_used_at ONLY, NEVER expires_at (no sliding renewal).

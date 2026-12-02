@@ -26,11 +26,13 @@ module Api
               expires_at:  parse_time(params[:expires_at])
             )
 
-            if token.save
+            if token.save_with_cap
               render json: serialize(token), status: :created
             else
               render_error(token.errors.full_messages.join(', '), :unprocessable_entity)
             end
+          rescue RdapApiToken::TokenLimitReached
+            render json: { error: 'token_limit' }, status: :conflict
           end
 
           # GET /api/v1/internal/rdap/tokens/active?token_hash=:digest
@@ -46,10 +48,10 @@ module Api
             end
           end
 
-          # GET /api/v1/internal/rdap/tokens?subject=:eeid_subject
+          # GET /api/v1/internal/rdap/tokens  (X-Rdap-Subject: :eeid_subject)
           # The caller's own tokens (metadata only) for the self-service affordance.
           def index
-            tokens = RdapApiToken.for_subject(params[:subject]).order(issued_at: :desc)
+            tokens = RdapApiToken.for_subject(rdap_subject).order(issued_at: :desc)
             render json: tokens.map { |token| serialize(token) }, status: :ok
           end
 

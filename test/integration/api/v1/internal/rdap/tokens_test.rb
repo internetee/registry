@@ -7,6 +7,13 @@ class ApiV1InternalRdapTokensTest < ApplicationIntegrationTest
     @header = { 'Authorization' => 'Basic test-rdap-key' }
   end
 
+  def post_token(token_hash, token_class)
+    post '/api/v1/internal/rdap/tokens',
+         params: { token_hash: token_hash, subject: 'EE38001085718', token_class: token_class,
+                   expires_at: 1.day.from_now.utc.iso8601 },
+         headers: @header
+  end
+
   def teardown
     ENV.delete('rdap_internal_api_shared_key')
     ENV.delete('rdap_internal_api_allowed_ips')
@@ -42,6 +49,26 @@ class ApiV1InternalRdapTokensTest < ApplicationIntegrationTest
            headers: @header
     end
     assert_response :unprocessable_entity
+  end
+
+  def test_create_sixth_machine_token_is_409_token_limit
+    4.times { |i| post_token("digest-cap-#{i}", 'machine') } # + machine_active fixture = 5
+    assert_equal 5, RdapApiToken.for_subject('EE38001085718').where(token_class: 'machine').active.count
+
+    assert_no_difference 'RdapApiToken.count' do
+      post_token('digest-cap-sixth', 'machine')
+    end
+    assert_response :conflict
+    assert_equal({ 'error' => 'token_limit' }, JSON.parse(response.body))
+  end
+
+  def test_create_session_token_is_not_capped
+    4.times { |i| post_token("digest-cap-#{i}", 'machine') }
+
+    assert_difference 'RdapApiToken.count', 1 do
+      post_token('digest-cap-session', 'session')
+    end
+    assert_response :created
   end
 
   # ---- active (find by hash) ---------------------------------------------
