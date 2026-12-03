@@ -2,6 +2,7 @@ require 'test_helper'
 
 require 'database_cleaner'
 require 'selenium/webdriver'
+require 'capybara/selenium/driver'
 require 'capybara/selenium/nodes/chrome_node'
 
 module CapybaraRetryDetachedChromeNode
@@ -29,6 +30,21 @@ end
 Capybara::Node::Base.prepend(CapybaraRetryDetachedChromeNode)
 Capybara::Selenium::ChromeNode.prepend(CapybaraHideDetachedChromeNode)
 
+module ChromeResetWithoutWildcard
+  private
+
+  def execute_cdp(cmd, params = {})
+    return super unless cmd == 'Storage.clearDataForOrigin' && params[:origin] == '*'
+
+    super('Network.clearBrowserCookies')
+    return unless params[:storageTypes].to_s.include?('local_storage')
+
+    origin = Capybara.current_session.server&.base_url
+    super(cmd, origin: origin, storageTypes: 'local_storage') if origin
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeResetWithoutWildcard)
+
 class ApplicationSystemTestCase < ActionDispatch::IntegrationTest
   include Capybara::DSL
   include Capybara::Minitest::Assertions
@@ -38,6 +54,7 @@ class ApplicationSystemTestCase < ActionDispatch::IntegrationTest
   teardown do
     WebMock.reset!
     Capybara.reset_sessions!
+  ensure
     Capybara.use_default_driver
   end
 end
