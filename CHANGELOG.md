@@ -1,3 +1,6 @@
+03.12.2026
+* Copy contact feature added to REPP https://github.com/internetee/registry/issues/2990
+
 26.11.2026
 * Whole set of identity data is checked now for registrant change https://github.com/internetee/registry/issues/2977
 * Fixed Force Delete removal bug on domain update request https://github.com/internetee/registry/pull/2982
