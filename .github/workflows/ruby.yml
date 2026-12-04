@@ -10,6 +10,7 @@ concurrency:
 
 jobs:
   test:
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
