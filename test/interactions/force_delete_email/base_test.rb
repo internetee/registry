@@ -59,6 +59,28 @@ class BaseTest < ActiveSupport::TestCase
                                                     Setting.redemption_grace_period.days).to_date
   end
 
+  def test_invalid_email_does_not_replace_fast_track_force_delete_without_status_notes
+    @domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    @domain.schedule_force_delete(type: :fast_track)
+    @domain.reload
+
+    assert_equal 'fast_track', @domain.force_delete_type
+    assert_nil @domain.status_notes[DomainStatus::FORCE_DELETE]
+
+    original_start = @domain.force_delete_start
+    original_date = @domain.force_delete_date
+    contact = @domain.admin_contacts.first
+    contact.update_attribute(:email, 'invalid-email@example.test')
+
+    Domains::ForceDeleteEmail::Base.run(email: contact.email)
+
+    @domain.reload
+    assert_equal 'fast_track', @domain.force_delete_type
+    assert_equal original_start, @domain.force_delete_start
+    assert_equal original_date, @domain.force_delete_date
+    assert_nil @domain.template_name
+  end
+
   private
 
   def prepare_contact

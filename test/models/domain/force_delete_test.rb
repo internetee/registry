@@ -176,8 +176,10 @@ class ForceDeleteTest < ActionMailer::TestCase
     @domain.statuses = @domain.statuses + statuses
     @domain.save!
     @domain.reload
-    @domain.schedule_force_delete(type: :fast_track)
-    assert_equal @domain.statuses.size, statuses.size
+    result = @domain.schedule_force_delete(type: :fast_track)
+    assert_not result.valid?
+    @domain.reload
+    assert_equal statuses.size, @domain.statuses.size
   end
 
   def test_cancelling_force_delete_removes_force_delete_status
@@ -558,6 +560,128 @@ class ForceDeleteTest < ActionMailer::TestCase
 
     assert_not_includes(domain.statuses, DomainStatus::CLIENT_HOLD)
     assert_equal(domain.force_delete_data['client_hold_mandatory'], 'Has been set')
+  end
+
+  def test_soft_force_delete_does_not_replace_fast_track_force_delete
+    travel_to Time.zone.parse('2010-07-05')
+    @domain.schedule_force_delete(type: :fast_track)
+    @domain.reload
+
+    original_type = @domain.force_delete_type
+    original_start = @domain.force_delete_start
+    original_date = @domain.force_delete_date
+    original_statuses = @domain.statuses.dup
+    original_statuses_history = @domain.force_delete_domain_statuses_history&.dup
+    original_notifications_count = @domain.registrar.notifications.count
+    result = nil
+
+    assert_no_emails do
+      result = @domain.schedule_force_delete(type: :soft, notify_by_email: true)
+    end
+
+    assert_not result.valid?
+    assert_equal ['Force delete procedure is already scheduled; only fast-track force delete with an earlier deletion date can replace a soft one'],
+                 result.errors.messages[:domain]
+    @domain.reload
+    assert_equal original_type, @domain.force_delete_type
+    assert_equal original_start, @domain.force_delete_start
+    assert_equal original_date, @domain.force_delete_date
+    assert_equal original_statuses, @domain.statuses
+    assert_equal original_statuses_history, @domain.force_delete_domain_statuses_history
+    assert_equal original_notifications_count, @domain.registrar.notifications.count
+  end
+
+  def test_fast_track_replaces_soft_force_delete_when_it_deletes_earlier
+    travel_to Time.zone.parse('2010-07-05')
+    invalid_email = '`@internet.ee'
+    @domain.update!(statuses: [DomainStatus::SERVER_UPDATE_PROHIBITED],
+                    valid_to: Time.zone.parse('2012-08-05'))
+    pre_force_delete_statuses = @domain.statuses.dup
+
+    @domain.schedule_force_delete(type: :soft,
+                                  notify_by_email: true,
+                                  reason: 'invalid_email',
+                                  email: invalid_email)
+    @domain.contact_notification_sent_date = Time.zone.yesterday
+    @domain.save(validate: false)
+
+    assert_equal 'soft', @domain.force_delete_type.to_s
+    assert_equal 'invalid_email', @domain.template_name
+    assert_equal invalid_email, @domain.status_notes[DomainStatus::FORCE_DELETE]
+    assert_not_nil @domain.contact_notification_sent_date
+    assert_not_nil Domain.find(@domain.id).contact_notification_sent_date
+
+    result = @domain.schedule_force_delete(type: :fast_track)
+
+    assert result.valid?
+    @domain.reload
+    assert_equal 'fast_track', @domain.force_delete_type
+    assert_equal Date.parse('2010-08-20'), @domain.force_delete_date.to_date
+    assert_equal Date.parse('2010-07-06'), @domain.force_delete_start.to_date
+    assert_equal pre_force_delete_statuses, @domain.force_delete_domain_statuses_history
+    assert_not_includes @domain.force_delete_domain_statuses_history, DomainStatus::FORCE_DELETE
+    assert_nil @domain.template_name
+    assert_nil @domain.contact_notification_sent_date
+    assert_nil @domain.status_notes[DomainStatus::FORCE_DELETE]
+  end
+
+  def test_fast_track_force_delete_does_not_replace_fast_track_force_delete
+    travel_to Time.zone.parse('2010-07-05')
+    @domain.schedule_force_delete(type: :fast_track)
+    @domain.reload
+    original_start = @domain.force_delete_start
+    original_date = @domain.force_delete_date
+
+    result = nil
+    assert_no_emails do
+      result = @domain.schedule_force_delete(type: :fast_track, notify_by_email: true)
+    end
+
+    assert_not result.valid?
+    assert_equal ['Force delete procedure is already scheduled; only fast-track force delete with an earlier deletion date can replace a soft one'],
+                 result.errors.messages[:domain]
+    @domain.reload
+    assert_equal 'fast_track', @domain.force_delete_type
+    assert_equal original_start, @domain.force_delete_start
+    assert_equal original_date, @domain.force_delete_date
+  end
+
+  def test_fast_track_does_not_replace_soft_force_delete_when_deletion_dates_are_equal
+    travel_to Time.zone.parse('2010-07-05')
+    @domain.update!(valid_to: Time.zone.parse('2011-07-06'))
+    @domain.schedule_force_delete(type: :soft)
+    @domain.reload
+
+    assert_equal 'soft', @domain.force_delete_type
+    assert_equal Date.parse('2010-08-20'), @domain.force_delete_date.to_date
+
+    result = @domain.schedule_force_delete(type: :fast_track)
+
+    assert_not result.valid?
+    assert_equal ['Force delete procedure is already scheduled; only fast-track force delete with an earlier deletion date can replace a soft one'],
+                 result.errors.messages[:domain]
+    @domain.reload
+    assert_equal 'soft', @domain.force_delete_type
+    assert_equal Date.parse('2010-08-20'), @domain.force_delete_date.to_date
+  end
+
+  def test_fast_track_does_not_replace_soft_force_delete_when_soft_deletes_earlier
+    travel_to Time.zone.parse('2010-07-05')
+    @domain.update!(valid_to: Time.zone.parse('2011-07-05'))
+    @domain.schedule_force_delete(type: :soft)
+    @domain.reload
+
+    assert_equal 'soft', @domain.force_delete_type
+    assert_equal Date.parse('2010-08-19'), @domain.force_delete_date.to_date
+
+    result = @domain.schedule_force_delete(type: :fast_track)
+
+    assert_not result.valid?
+    assert_equal ['Force delete procedure is already scheduled; only fast-track force delete with an earlier deletion date can replace a soft one'],
+                 result.errors.messages[:domain]
+    @domain.reload
+    assert_equal 'soft', @domain.force_delete_type
+    assert_equal Date.parse('2010-08-19'), @domain.force_delete_date.to_date
   end
 
   def prepare_bounced_email_address(email)
