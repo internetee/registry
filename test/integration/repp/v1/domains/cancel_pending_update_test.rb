@@ -73,9 +73,11 @@ class ReppV1DomainsCancelPendingUpdateTest < ActionDispatch::IntegrationTest
     new_registrant = contacts(:william)
     refute_equal new_registrant, @domain.registrant
 
-    put "/repp/v1/domains/#{@domain.name}",
-        headers: json_headers,
-        params: { domain: { registrant: { code: new_registrant.code } } }.to_json
+    DNSValidator.stub :validate, { errors: [] } do
+      put "/repp/v1/domains/#{@domain.name}",
+          headers: json_headers,
+          params: { domain: { registrant: { code: new_registrant.code } } }.to_json
+    end
 
     @domain.reload
     assert_includes @domain.statuses, DomainStatus::PENDING_UPDATE
