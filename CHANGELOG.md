@@ -1,3 +1,6 @@
+07.12.2026
+* Build pg from source to fix deploy on older glibc https://github.com/internetee/registry/pull/2997
+
 03.12.2026
 * Copy contact feature added to REPP https://github.com/internetee/registry/issues/2990
 
