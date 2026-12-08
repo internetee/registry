@@ -102,8 +102,6 @@ class CompanyRegisterStatusJob < ApplicationJob
 
   def schedule_force_delete(contact, company_status, kandeliik_tekstina)
     contact.registrant_domains.each do |domain|
-      next if domain.force_delete_scheduled?
-
       domain.schedule_force_delete(
         type: :fast_track,
         notify_by_email: true,
