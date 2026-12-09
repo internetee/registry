@@ -1,6 +1,6 @@
 class BouncedMailAddress < ApplicationRecord
   validates :email, :message_id, :bounce_type, :bounce_subtype, :action, :status, presence: true
-  after_destroy :destroy_aws_suppression
+  after_destroy_commit :lift_force_delete_from_bounce
   after_create :force_delete_from_bounce
 
   def bounce_reason
@@ -16,6 +16,11 @@ class BouncedMailAddress < ApplicationRecord
     end
   end
 
+  def self.remove(email)
+    count = where(email: email).destroy_all.count
+    [count, remove_aws_suppression(email)]
+  end
+
   def self.params_from_json(json, bounced_record)
     {
       email: bounced_record['emailAddress'],
@@ -28,13 +33,16 @@ class BouncedMailAddress < ApplicationRecord
     }
   end
 
-  def destroy_aws_suppression
-    return unless BouncedMailAddress.ses_configured?
+  def self.remove_aws_suppression(email)
+    return :not_configured unless ses_configured?
 
-    res = Aws::SESV2::Client.new.delete_suppressed_destination(email_address: email)
-    res.successful?
+    Aws::SESV2::Client.new.delete_suppressed_destination(email_address: email)
+    :removed
+  rescue Aws::SESV2::Errors::NotFoundException
+    :removed
   rescue Aws::SESV2::Errors::ServiceError => e
-    logger.warn("Suppression not removed. #{e}")
+    logger.warn("Suppression not removed for #{email}. #{e}")
+    :failed
   end
 
   def self.ses_configured?
@@ -46,5 +54,22 @@ class BouncedMailAddress < ApplicationRecord
 
   def force_delete_from_bounce
     Domains::ForceDeleteEmail::Base.run(email: email)
+  end
+
+  def lift_force_delete_from_bounce
+    return if BouncedMailAddress.exists?(email: email)
+
+    email_verification_failed = Contact.where(email: email).any?(&:email_verification_failed?)
+
+    Domains::ForceDeleteEmail::Base.find_affected_domains(email).each do |domain|
+      Domains::ForceDeleteLift::Base.run(domain: domain)
+      next if email_verification_failed || !domain.force_delete_scheduled? || domain.template_name != 'invalid_email'
+
+      notes = domain.status_notes[DomainStatus::FORCE_DELETE]
+      next if notes.blank?
+
+      domain.status_notes[DomainStatus::FORCE_DELETE] = notes.split.reject { |note| note == email }.join(' ')
+      domain.save(validate: false)
+    end
   end
 end
