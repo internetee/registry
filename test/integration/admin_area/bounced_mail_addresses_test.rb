@@ -21,11 +21,29 @@ class AdminAreaBouncedMailAddressesIntegrationTest < ApplicationIntegrationTest
   end
 
   def test_destroy_deletes_bounced_mail_address
-    assert_difference('BouncedMailAddress.count', -1) do
+    duplicate = @bounced_mail.dup
+    duplicate.save!
+    BouncedMailAddress.stub(:remove_aws_suppression, :removed) do
+      assert_difference('BouncedMailAddress.count', -2) do
+        delete admin_bounced_mail_address_path(@bounced_mail)
+      end
+    end
+
+    assert_redirected_to admin_bounced_mail_addresses_path
+    assert_match 'Removed 2 bounce record(s)', flash[:notice]
+    assert_raises(ActiveRecord::RecordNotFound) { duplicate.reload }
+    assert_raises(ActiveRecord::RecordNotFound) { @bounced_mail.reload }
+  end
+
+  def test_destroy_alerts_when_ses_removal_fails
+    BouncedMailAddress.stub(:remove_aws_suppression, :failed) do
       delete admin_bounced_mail_address_path(@bounced_mail)
     end
 
     assert_redirected_to admin_bounced_mail_addresses_path
+    assert_match 'Removed 1 bounce record(s)', flash[:notice]
+    assert_match 'AWS SES suppression removal failed', flash[:alert]
+    assert_match 'rake email_bounce:remove', flash[:alert]
     assert_raises(ActiveRecord::RecordNotFound) { @bounced_mail.reload }
   end
 end

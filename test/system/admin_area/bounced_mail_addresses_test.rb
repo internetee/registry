@@ -35,6 +35,6 @@ class AdminBouncedMailAddressesTest < ApplicationSystemTestCase
     visit admin_bounced_mail_address_path(@bounced_mail)
     click_on 'Destroy'
 
-    assert_text 'Bounced mail address was successfully destroyed.'
+    assert_text "Removed 1 bounce record(s) for #{@bounced_mail.email}."
   end
 end

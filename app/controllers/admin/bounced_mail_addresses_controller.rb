@@ -15,11 +15,18 @@ module Admin
 
     # DELETE /bounced_mail_addresses/1
     def destroy
-      @bounced_mail_address.destroy
-      redirect_to(
-        admin_bounced_mail_addresses_url,
-        notice: 'Bounced mail address was successfully destroyed.'
-      )
+      email = @bounced_mail_address.email
+      count, ses_status = BouncedMailAddress.remove(email)
+      notice = "Removed #{count} bounce record(s) for #{email}."
+      case ses_status
+      when :removed
+        notice += ' AWS SES suppression removed or already absent.'
+      when :not_configured
+        notice += ' AWS SES is not configured; suppression was not checked.'
+      when :failed
+        flash[:alert] = "AWS SES suppression removal failed for #{email}; retry using rake email_bounce:remove[#{email}]."
+      end
+      redirect_to admin_bounced_mail_addresses_url, notice: notice
     end
 
     private

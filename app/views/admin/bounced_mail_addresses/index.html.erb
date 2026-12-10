@@ -27,7 +27,7 @@
                             <td><%= mail_addr.diagnostic %></td>
                             <td><%= mail_addr.created_at %></td>
                             <td><%= link_to 'Detailed', admin_bounced_mail_address_path(mail_addr) %></td>
-                            <td><%= link_to 'Destroy', admin_bounced_mail_address_path(mail_addr), method: :delete, data: { confirm: 'Are you sure?' } %></td>
+                            <td><%= link_to 'Destroy', admin_bounced_mail_address_path(mail_addr), method: :delete, data: { confirm: 'Remove all bounce records for this email?' } %></td>
                         </tr>
                         <% end %>
                     </tbody>
