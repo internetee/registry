@@ -76,6 +76,7 @@ Rails.application.routes.draw do
           collection do
             get 'check/:id', to: 'contacts#check'
             get 'search(/:id)', to: 'contacts#search'
+            post 'copy/:id', to: 'contacts#copy'
             post 'verify/:id', to: 'contacts#verify'
             get 'download_poi/:id', to: 'contacts#download_poi'
             post 'approve_verification/:id', to: 'contacts#approve_verification'
@@ -343,6 +344,9 @@ Rails.application.routes.draw do
       end
     end
     resources :reserved_domain_lifecycles, only: %i[index show]
+    resources :reserve_domain_invoices, only: :index do
+      get 'download', on: :member
+    end
     resources :disputes do
       member do
         get 'delete'

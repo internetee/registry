@@ -81,6 +81,7 @@ class ApplicationIntegrationTest < ActionDispatch::IntegrationTest
   teardown do
     WebMock.reset!
     Capybara.reset_sessions!
+  ensure
     Capybara.use_default_driver
   end
 end

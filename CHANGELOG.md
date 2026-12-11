@@ -1,3 +1,23 @@
+07.12.2026
+* Build pg from source to fix deploy on older glibc https://github.com/internetee/registry/pull/2997
+
+03.12.2026
+* Copy contact feature added to REPP https://github.com/internetee/registry/issues/2990
+
+26.11.2026
+* Whole set of identity data is checked now for registrant change https://github.com/internetee/registry/issues/2977
+* Fixed Force Delete removal bug on domain update request https://github.com/internetee/registry/pull/2982
+
+24.11.2026
+* Fixed registrar CSV import of new registrars https://github.com/internetee/registry/pull/2976
+
+19.11.2026
+* Fix for auto-topup timeout issue https://github.com/internetee/registry/issues/2948
+* BusinessReg reserv invoices are now properly stored and shared with accounting system https://github.com/internetee/registry/issues/2987
+
+18.11.2026
+* Allow 1 character domains in email addresses https://github.com/internetee/registry/issues/2959
+
 17.11.2026
 * Pending operations: notification log, resend and filter https://github.com/internetee/registry/pull/2981
 
