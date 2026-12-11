@@ -114,8 +114,10 @@ class ReppV1DomainsPendingNotificationTest < ActionDispatch::IntegrationTest
   private
 
   def request_registrant_change
-    put "/repp/v1/domains/#{@domain.name}", headers: @auth_headers,
-        params: { domain: { registrant: { code: contacts(:william).code } } }.to_json
+    DNSValidator.stub :validate, { errors: [] } do
+      put "/repp/v1/domains/#{@domain.name}", headers: @auth_headers,
+          params: { domain: { registrant: { code: contacts(:william).code } } }.to_json
+    end
     @domain.reload
     assert_includes @domain.statuses, DomainStatus::PENDING_UPDATE
   end

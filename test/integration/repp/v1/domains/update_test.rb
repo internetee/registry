@@ -189,9 +189,11 @@ class ReppV1DomainsUpdateTest < ActionDispatch::IntegrationTest
   private
 
   def update_domain(domain_params)
-    put "/repp/v1/domains/#{@domain.name}",
-        headers: json_headers,
-        params: { domain: domain_params }.to_json
+    DNSValidator.stub :validate, { errors: [] } do
+      put "/repp/v1/domains/#{@domain.name}",
+          headers: json_headers,
+          params: { domain: domain_params }.to_json
+    end
 
     @domain.reload
     JSON.parse(response.body, symbolize_names: true)
@@ -226,4 +228,5 @@ class ReppV1DomainsUpdateTest < ActionDispatch::IntegrationTest
       expires_at: Time.zone.now + 5.days
     )
   end
+
 end

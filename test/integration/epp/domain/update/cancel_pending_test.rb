@@ -90,9 +90,11 @@ class EppDomainUpdateCancelPendingTest < EppTestCase
   end
 
   def post_domain_update(registrant, transfer_code: nil)
-    post epp_update_path,
-         params: { frame: registrant_change_xml(registrant, transfer_code: transfer_code) },
-         headers: { 'HTTP_COOKIE' => 'session=api_bestnames' }
+    DNSValidator.stub :validate, { errors: [] } do
+      post epp_update_path,
+           params: { frame: registrant_change_xml(registrant, transfer_code: transfer_code) },
+           headers: { 'HTTP_COOKIE' => 'session=api_bestnames' }
+    end
 
     # assert_epp_response memoizes the parsed response, reset it between requests
     @epp_response = nil
