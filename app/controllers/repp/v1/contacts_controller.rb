@@ -2,10 +2,12 @@ require 'serializers/repp/contact'
 module Repp
   module V1
     class ContactsController < BaseController # rubocop:disable Metrics/ClassLength
-      before_action :find_contact, only: %i[show update destroy verify download_poi]
+      before_action :find_contact, only: %i[show update destroy copy verify download_poi approve_verification
+                                            reject_verification]
       skip_around_action :log_request, only: %i[search]
 
-      THROTTLED_ACTIONS = %i[index check search create show update destroy verify download_poi].freeze
+      THROTTLED_ACTIONS = %i[index check search create show update destroy copy verify download_poi
+                             approve_verification reject_verification].freeze
       include Shunter::Integration::Throttle
 
       api :get, '/repp/v1/contacts'
@@ -115,6 +117,22 @@ module Repp
         render_success
       end
 
+      api :POST, '/repp/v1/contacts/copy/:contact_code'
+      desc 'Create a new contact under the same registrar as a copy of an existing contact'
+      def copy
+        authorize! :create, Epp::Contact
+        source = @contact
+        @contact = source.copy
+        ident = source.slice(:ident, :ident_type, :ident_country_code)
+
+        unless Actions::ContactCreate.new(@contact, nil, ident).call
+          handle_errors(@contact)
+          return
+        end
+
+        render_success(data: { contact: { code: @contact.code } })
+      end
+
       api :POST, '/repp/v1/contacts/verify/:contact_code'
       desc 'Generate and send identification request to a contact'
       def verify
@@ -142,6 +160,34 @@ module Repp
                                    type: 'application/pdf', disposition: 'inline'
       rescue Eeid::IdentError => e
         handle_non_epp_errors(@contact, e.message)
+      end
+
+      api :POST, '/repp/v1/contacts/approve_verification/:contact_code'
+      desc 'Manually approve pending contact identification'
+      def approve_verification
+        authorize! :verify, Epp::Contact
+        action = Actions::ContactApproveVerification.new(@contact)
+
+        unless action.call
+          handle_non_epp_errors(@contact)
+          return
+        end
+
+        render_success(data: { contact: { code: @contact.code } })
+      end
+
+      api :POST, '/repp/v1/contacts/reject_verification/:contact_code'
+      desc 'Reject pending contact identification'
+      def reject_verification
+        authorize! :verify, Epp::Contact
+        action = Actions::ContactRejectVerification.new(@contact)
+
+        unless action.call
+          handle_non_epp_errors(@contact)
+          return
+        end
+
+        render_success(data: { contact: { code: @contact.code } })
       end
 
       private
@@ -206,7 +252,7 @@ module Repp
       def create_update_success_body
         { code: opt_addr? ? 1100 : nil,
           data: { contact: { code: @contact.code } },
-          message: opt_addr? ? I18n.t('epp.contacts.completed_without_address') : nil }
+          message: opt_addr? ? I18n.t('epp.contacts.completed_without_address') : I18n.t('repp.command_completed_successfully') }
       end
 
       def opt_addr?

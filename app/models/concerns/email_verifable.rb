@@ -19,13 +19,18 @@ module EmailVerifable
   end
 
   def cancel_force_delete_if_domain_attributes_are_valid?(domain)
+    return if domain.template_name == 'invalid_company'
+
     domain.cancel_force_delete if contact_emails_valid?(domain) && !is_domain_has_invalid_org_contact?(domain)
   end
 
   def is_domain_has_invalid_org_contact?(domain)
-    return unless domain.force_delete_scheduled?
+    return false unless domain.force_delete_scheduled?
 
-    domain.status_notes.any? { |note| note.include?("Company no: #{domain.registrant.identifier.code}") }
+    note = domain.status_notes[DomainStatus::FORCE_DELETE]
+    return false if note.blank?
+
+    note.include?("Company no: #{domain.registrant.ident}")
   end
 
   def contact_emails_valid?(domain)
