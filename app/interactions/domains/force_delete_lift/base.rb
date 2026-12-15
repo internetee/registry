@@ -39,7 +39,7 @@ module Domains
       end
 
       def bounces_absent?(domain)
-        emails = domain.all_related_emails
+        emails = domain.all_related_emails.reject { |email| ValidationEvent.whitelisted_email?(email) }
         BouncedMailAddress.where(email: emails).empty?
       end
     end

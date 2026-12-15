@@ -132,6 +132,38 @@ class BouncedMailAddressTest < ActiveSupport::TestCase
     assert_equal 'smtp; 550 5.1.1 user unknown', bounced_mail.diagnostic
   end
 
+  def test_bounce_of_whitelisted_email_does_not_force_delete
+    domains = Contact.where(email: @contact_email).flat_map(&:domain_contacts).map(&:domain)
+    domains.each { |domain| domain.update!(valid_to: Time.zone.now + 5.years) }
+
+    with_whitelisted_emails([@contact_email]) do
+      @bounced_mail.update!(email: @contact_email)
+    end
+
+    domains.each { |domain| assert_not domain.reload.force_delete_scheduled? }
+  end
+
+  def test_bounce_of_whitelisted_email_does_not_block_force_delete_lift
+    domain = Contact.find_by(email: @contact_email).domain_contacts.first.domain
+    domain.update!(valid_to: Time.zone.now + 5.years)
+    @bounced_mail.update!(email: @contact_email)
+    assert domain.reload.force_delete_scheduled?
+
+    with_whitelisted_emails([@contact_email]) do
+      Domains::ForceDeleteLift::Base.run(domain: domain)
+    end
+
+    assert_not domain.reload.force_delete_scheduled?
+  end
+
+  def with_whitelisted_emails(emails)
+    default = Truemail.configure.whitelisted_emails
+    Truemail.configure.whitelisted_emails = emails
+    yield
+  ensure
+    Truemail.configure.whitelisted_emails = default
+  end
+
   def test_email_with_bounce_considered_nonverified
     BouncedMailAddress.record(sns_bounce_payload)
     bounced_mail = BouncedMailAddress.last

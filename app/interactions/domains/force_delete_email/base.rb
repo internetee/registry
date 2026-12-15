@@ -7,6 +7,8 @@ module Domains
              description: 'Bounced email to set ForceDelete from'
 
       def execute
+        return if ValidationEvent.whitelisted_email?(email)
+
         # Return early if no affected domains or if any domains are on hold
         affected_domains = find_affected_domains
         return if should_skip_processing?(affected_domains)
