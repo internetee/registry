@@ -6,7 +6,8 @@
 # For email_validation event kind also check_level (regex/mx/smtp) is stored in the event_data
 class ValidationEvent < ApplicationRecord
   enum event_type: ValidationEvent::EventType::TYPES, _suffix: true
-  VALIDATION_PERIOD = 1.year.freeze
+  VALIDATION_PERIOD = ENV.fetch('email_validation_period_days', 365).to_i.days.freeze
+  # Ordered from the weakest check to the strongest one: each level includes the previous ones.
   VALID_CHECK_LEVELS = %w[regex mx smtp].freeze
   VALID_EVENTS_COUNT_THRESHOLD = 5
   MX_CHECK = 3

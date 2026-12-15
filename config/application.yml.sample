@@ -176,6 +176,11 @@ contact_archivation_log_file_dir:
 default_email_validation_type: 'mx'
 # You can predefine regex only validation for domains (i.e. 'somedomain.com, otherdomain.com'):
 regex_only_email_validations: ''
+# Emails and domains (comma separated) that are never validated and never put into ForceDelete:
+email_validation_whitelisted_emails: ''
+email_validation_whitelisted_domains: ''
+# How long a successful email validation stays valid before the email is checked again:
+email_validation_period_days: '365'
 
 default_connection_timeout: '1'
 default_response_timeout: '1'
