@@ -112,6 +112,27 @@ class VerifyEmailTaskTest < ActiveJob::TestCase
     assert_predicate ValidationEvent.old_records.count, :zero?
   end
 
+  def test_checks_custom_email_list_in_batches
+    freeze_time do
+      run_task_with_args(%w[-- --emails=john@inbox.test,william@inbox.test,jane@mail.test
+                            --check_level=smtp --batch_size=2 --batch_interval=10])
+
+      jobs = enqueued_jobs.select { |job| job[:job] == VerifyEmailsJob }
+      args = jobs.map { |job| ActiveJob::Arguments.deserialize(job[:args]).first }
+      assert_equal %w[john@inbox.test william@inbox.test jane@mail.test], args.map { |arg| arg[:email] }
+      assert_equal %w[smtp smtp smtp], args.map { |arg| arg[:check_level] }
+      assert_equal [Time.zone.now, Time.zone.now, 10.minutes.from_now].map(&:to_f), jobs.map { |job| job[:at] }
+    end
+  end
+
+  def run_task_with_args(args)
+    original_argv = ARGV.dup
+    ARGV.replace(args)
+    Rake::Task['verify_email:check_all'].execute
+  ensure
+    ARGV.replace(original_argv)
+  end
+
   def run_task
     perform_enqueued_jobs do
       Rake::Task['verify_email:check_all'].execute
