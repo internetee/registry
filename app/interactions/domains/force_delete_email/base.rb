@@ -6,9 +6,17 @@ module Domains
       string :email,
              description: 'Bounced email to set ForceDelete from'
 
+      def self.find_affected_domains(email)
+        contact_domains = Contact.where(email: email).flat_map(&:domain_contacts)
+                                 .flat_map(&:domain)
+        registrant_domains = Domain.where(registrant_id: Registrant.where(email: email).select(:id))
+
+        (contact_domains + registrant_domains).uniq
+      end
+
       def execute
         # Return early if no affected domains or if any domains are on hold
-        affected_domains = find_affected_domains
+        affected_domains = self.class.find_affected_domains(email)
         return if should_skip_processing?(affected_domains)
 
         process_affected_domains(affected_domains)
@@ -26,18 +34,6 @@ module Domains
 
           process_domain_for_force_delete(domain)
         end
-      end
-
-      def find_affected_domains
-        # Find domains through contacts
-        contact_domains = Contact.where(email: email).flat_map(&:domain_contacts)
-                                 .flat_map(&:domain)
-
-        # Find domains through registrants
-        registrant_domains = Domain.where(registrant_id: Registrant.where(email: email).select(:id))
-
-        # Combine and remove duplicates
-        (contact_domains + registrant_domains).uniq
       end
 
       def domains_on_hold_exist?(domains)

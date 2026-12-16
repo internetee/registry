@@ -75,6 +75,123 @@ class BouncedMailAddressTest < ActiveSupport::TestCase
     end
   end
 
+  def test_destroy_lifts_force_delete_for_contact_and_registrant
+    travel_to Time.zone.parse('2010-07-05')
+    domain = domains(:shop)
+    domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    ValidationEvent.destroy_all
+
+    [domain.admin_contacts.first.email, domain.registrant.email].each do |email|
+      bounce = @bounced_mail.dup
+      bounce.update!(email: email)
+      assert domain.reload.force_delete_scheduled?
+
+      bounce.destroy!
+      assert_not domain.reload.force_delete_scheduled?
+    end
+  end
+
+  def test_destroy_keeps_force_delete_and_removes_only_cleared_email_from_notes
+    travel_to Time.zone.parse('2010-07-05')
+    domain = domains(:shop)
+    domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    first = @bounced_mail.dup
+    first.update!(email: domain.admin_contacts.first.email)
+    second = @bounced_mail.dup
+    second.update!(email: domain.registrant.email)
+    assert domain.reload.force_delete_scheduled?
+    assert_includes domain.status_notes[DomainStatus::FORCE_DELETE], first.email
+    assert_includes domain.status_notes[DomainStatus::FORCE_DELETE], second.email
+
+    first.destroy!
+
+    assert domain.reload.force_delete_scheduled?
+    assert_equal second.email, domain.status_notes[DomainStatus::FORCE_DELETE]
+  end
+
+  def test_destroy_keeps_force_delete_and_notes_when_duplicate_bounce_remains
+    travel_to Time.zone.parse('2010-07-05')
+    domain = domains(:shop)
+    domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    first = @bounced_mail.dup
+    first.update!(email: domain.admin_contacts.first.email)
+    first.dup.save!
+
+    first.destroy!
+
+    assert domain.reload.force_delete_scheduled?
+    assert_equal first.email, domain.status_notes[DomainStatus::FORCE_DELETE]
+  end
+
+  def test_destroy_keeps_email_in_notes_when_validation_still_fails
+    travel_to Time.zone.parse('2010-07-05')
+    domain = domains(:shop)
+    domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    contact = domain.admin_contacts.first
+    bounce = @bounced_mail.dup
+    bounce.update!(email: contact.email)
+    contact.validation_events.create!(event_type: :email_validation, success: false,
+                                      event_data: { 'check_level' => 'regex', 'email' => contact.email })
+    assert contact.email_verification_failed?
+
+    bounce.destroy!
+
+    assert domain.reload.force_delete_scheduled?
+    assert_equal contact.email, domain.status_notes[DomainStatus::FORCE_DELETE]
+  end
+
+  def test_remove_destroys_all_duplicates_and_removes_ses_suppression
+    first = bounced_mail_addresses(:one)
+    first.dup.save!
+    client = Aws::SESV2::Client.new(stub_responses: true, region: 'us-east-1',
+                                    credentials: Aws::Credentials.new('test', 'test'))
+    client.stub_responses(:delete_suppressed_destination, {})
+
+    BouncedMailAddress.stub(:ses_configured?, true) do
+      Aws::SESV2::Client.stub(:new, client) do
+        assert_equal [2, :removed], BouncedMailAddress.remove(first.email)
+      end
+    end
+
+    assert_empty BouncedMailAddress.where(email: first.email)
+    requests = client.api_requests.select { |request| request[:operation_name] == :delete_suppressed_destination }
+    assert_equal 1, requests.size
+    assert requests.all? { |request| request[:params][:email_address] == first.email }
+  end
+
+  def test_remove_treats_ses_not_found_as_removed
+    client = Aws::SESV2::Client.new(stub_responses: true, region: 'us-east-1',
+                                    credentials: Aws::Credentials.new('test', 'test'))
+    client.stub_responses(:delete_suppressed_destination, 'NotFoundException')
+    BouncedMailAddress.stub(:ses_configured?, true) do
+      Aws::SESV2::Client.stub(:new, client) do
+        assert_equal [0, :removed], BouncedMailAddress.remove('unknown@example.test')
+      end
+    end
+    assert_equal 1, client.api_requests.size
+  end
+
+  def test_remove_reports_ses_failure_after_deleting_records
+    bounce = bounced_mail_addresses(:one)
+    client = Aws::SESV2::Client.new(stub_responses: true, region: 'us-east-1',
+                                    credentials: Aws::Credentials.new('test', 'test'))
+    client.stub_responses(:delete_suppressed_destination, 'TooManyRequestsException')
+    BouncedMailAddress.stub(:ses_configured?, true) do
+      Aws::SESV2::Client.stub(:new, client) do
+        assert_equal [1, :failed], BouncedMailAddress.remove(bounce.email)
+      end
+    end
+    assert_empty BouncedMailAddress.where(email: bounce.email)
+  end
+
+  def test_remove_reports_unconfigured_ses_without_creating_client
+    BouncedMailAddress.stub(:ses_configured?, false) do
+      Aws::SESV2::Client.stub(:new, -> { flunk 'SES client should not be created' }) do
+        assert_equal [0, :not_configured], BouncedMailAddress.remove('unknown@example.test')
+      end
+    end
+  end
+
   def test_email_is_required
     assert @bounced_mail.valid?
     @bounced_mail.email = nil
@@ -139,6 +256,27 @@ class BouncedMailAddressTest < ActiveSupport::TestCase
     registrant.verify_email(check_level: 'smtp')
 
     assert_equal registrant.email, bounced_mail.email
+  end
+
+  def test_logs_added_and_removed_bounces_with_actor
+    BouncedMailAddress::Audit.set(actor: 'tester') { @bounced_mail.save! }
+    BouncedMailAddress.stub(:remove_aws_suppression, :failed) do
+      BouncedMailAddress::Audit.set(actor: 'remover') { BouncedMailAddress.remove(@bounced_mail.email) }
+    end
+
+    logs = BouncedMailAddress::Log.where(email: @bounced_mail.email).order(:id)
+    assert_equal [%w[added tester], %w[removed remover], %w[ses_suppression_failed remover]],
+                 logs.map { |log| [log.event, log.actor] }
+    assert_match 'Permanent/General: failed (5.1.1 smtp; 550 5.1.1 user unknown)', logs.first.details
+    assert_match @bounced_mail.message_id, logs.first.details
+  end
+
+  def test_log_actor_is_unknown_when_not_set_and_ses_not_configured_is_not_logged
+    @bounced_mail.save!
+    BouncedMailAddress.stub(:remove_aws_suppression, :not_configured) { BouncedMailAddress.remove(@bounced_mail.email) }
+
+    logs = BouncedMailAddress::Log.where(email: @bounced_mail.email).order(:id)
+    assert_equal [%w[added unknown], %w[removed unknown]], logs.map { |log| [log.event, log.actor] }
   end
 
   def sns_bounce_payload

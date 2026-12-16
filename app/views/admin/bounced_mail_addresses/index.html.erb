@@ -1,4 +1,4 @@
-<h1>Bounced Mail Addresses</h1>
+<h1>Bounced Mail Addresses <%= link_to 'Log', admin_bounced_mail_address_logs_path, class: 'btn btn-default' %></h1>
 
 <%= render 'application/pagination' %>
 
@@ -14,7 +14,7 @@
                             <th>Status</th>
                             <th>Diagnostic</th>
                             <th>Tracked</th>
-                            <th colspan="2">Actions</th>
+                            <th colspan="3">Actions</th>
                         </tr>
                     </thead>
 
@@ -27,7 +27,8 @@
                             <td><%= mail_addr.diagnostic %></td>
                             <td><%= mail_addr.created_at %></td>
                             <td><%= link_to 'Detailed', admin_bounced_mail_address_path(mail_addr) %></td>
-                            <td><%= link_to 'Destroy', admin_bounced_mail_address_path(mail_addr), method: :delete, data: { confirm: 'Are you sure?' } %></td>
+                            <td><%= link_to 'History', admin_bounced_mail_address_logs_path(q: { email_or_actor_or_details_cont: mail_addr.email }) %></td>
+                            <td><%= link_to 'Destroy', admin_bounced_mail_address_path(mail_addr), method: :delete, data: { confirm: 'Remove all bounce records for this email?' } %></td>
                         </tr>
                         <% end %>
                     </tbody>

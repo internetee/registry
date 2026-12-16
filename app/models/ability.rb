@@ -129,6 +129,7 @@ class Ability
     can :access, :settings_menu
     can :manage, :mass_actions
     can :manage, BouncedMailAddress
+    can :read, BouncedMailAddress::Log
     can :manage, Report
   end
 

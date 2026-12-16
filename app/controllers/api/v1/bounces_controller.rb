@@ -7,7 +7,9 @@ module Api
       def create
         return head(:bad_request) unless bounce_params[:bounce][:bouncedRecipients].any?
 
-        BouncedMailAddress.record(bounce_params)
+        BouncedMailAddress::Audit.set(actor: 'AWS SES bounce notification') do
+          BouncedMailAddress.record(bounce_params)
+        end
         head(:created)
       rescue ActionController::ParameterMissing
         head(:bad_request)

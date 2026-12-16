@@ -395,6 +395,7 @@ Rails.application.routes.draw do
     resources :repp_logs
     resources :mass_actions, only: %i[index create]
     resources :bounced_mail_addresses, only: %i[index show destroy]
+    resources :bounced_mail_address_logs, only: :index
 
     resources :reports do
       post :generate_with_ai, on: :collection

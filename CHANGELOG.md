@@ -1,3 +1,7 @@
+09.12.2026
+* Clear all bounce records for an email from the admin interface or with `rake email_bounce:remove[email]`, report AWS SES suppression removal, and lift eligible force deletes https://github.com/internetee/registry/issues/2999
+* Bounced emails log in admin: who added or removed an email from the bounce list and when, with search https://github.com/internetee/registry/issues/2999
+
 07.12.2026
 * Build pg from source to fix deploy on older glibc https://github.com/internetee/registry/pull/2997
 

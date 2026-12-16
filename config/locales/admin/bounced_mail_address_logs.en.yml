@@ -1,0 +1,18 @@
+en:
+  admin:
+    bounced_mail_address_logs:
+      index:
+        title: Bounced emails log
+        search: Search
+        search_placeholder: Email, who or details
+        reset_btn: Reset
+        time: Time
+        event: Event
+        email: Email
+        actor: Who
+        details: Details
+        events:
+          added: Added to bounce list
+          removed: Removed from bounce list
+          ses_suppression_removed: AWS SES suppression removed
+          ses_suppression_failed: AWS SES suppression removal failed
