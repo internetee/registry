@@ -45,26 +45,26 @@ module EmailVerifable
     need_to_start_force_delete?
   end
 
+  # Counts events of one level only, so a lower level success (mx) between them does not hide
+  # consecutive failures of a stronger check (smtp).
   def validate_email_data(level:, count:)
-    validation_events.order(created_at: :desc).limit(count).all? do |event|
-      event.check_level == level.to_s && event.failed?
-    end
+    events = validation_events.public_send(level).order(created_at: :desc).limit(count).to_a
+    events.size == count && events.all?(&:failed?)
   end
 
   def need_to_start_force_delete?
+    return false if ValidationEvent.whitelisted_email?(email)
+
     ValidationEvent::INVALID_EVENTS_COUNT_BY_LEVEL.any? do |level, count|
-      validation_events.count >= count && validate_email_data(level: level, count: count)
+      validate_email_data(level: level, count: count)
     end
   end
 
   def need_to_lift_force_delete?
+    return true if ValidationEvent.whitelisted_email?(email)
     return true if validation_events.failed.empty?
 
-    ValidationEvent::REDEEM_EVENTS_COUNT_BY_LEVEL.any? do |level, count|
-      validation_events.order(created_at: :desc)
-                       .limit(count)
-                       .all? { |event| event.check_level == level.to_s && event.successful? }
-    end
+    !need_to_start_force_delete? && validation_events.order(created_at: :desc).first.successful?
   end
 
   def correct_email_format
@@ -81,15 +81,17 @@ module EmailVerifable
     process_error(:billing_email) unless result
   end
 
-  def verify_email(check_level: 'regex', single_email: false)
-    verify(email: email, check_level: check_level, single_email: single_email)
+  def verify_email(check_level: 'regex', single_email: false, retry_temporary_error: false)
+    verify(email: email, check_level: check_level, single_email: single_email,
+           retry_temporary_error: retry_temporary_error)
   end
 
-  def verify(email:, check_level: 'regex', single_email: false)
+  def verify(email:, check_level: 'regex', single_email: false, retry_temporary_error: false)
     action = Actions::EmailCheck.new(email: email,
                                      validation_eventable: self,
                                      check_level: check_level,
-                                     single_email: single_email)
+                                     single_email: single_email,
+                                     retry_temporary_error: retry_temporary_error)
     action.call
   end
 

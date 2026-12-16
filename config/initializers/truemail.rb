@@ -13,11 +13,11 @@ Truemail.configure do |config|
 
   # config.smtp_error_body_pattern = /regex_pattern/
 
-  # Optional parameter. Connection timeout is equal to 2 ms by default.
-  config.connection_timeout = ENV['default_connection_timeout'].to_i | 1
+  # Optional parameter. Connection timeout in seconds, 2 by default.
+  config.connection_timeout = (ENV['default_connection_timeout'].presence || 1).to_i
 
-  # Optional parameter. A SMTP server response timeout is equal to 2 ms by default.
-  config.response_timeout = ENV['default_response_timeout'].to_i | 1
+  # Optional parameter. A SMTP server response timeout in seconds, 2 by default.
+  config.response_timeout = (ENV['default_response_timeout'].presence || 1).to_i
 
   # Optional parameter. Total of connection attempts. It is equal to 2 by default.
   # This parameter uses in mx lookup timeout error and smtp request (for cases when
@@ -55,7 +55,9 @@ Truemail.configure do |config|
   # Optional parameter. Validation of email which contains whitelisted domain always will
   # return true. Other validations will not processed even if it was defined in validation_type_for
   # It is equal to empty array by default.
-  # config.whitelisted_domains = []
+  # Whitelisted emails and domains are also never put into ForceDelete (ValidationEvent.whitelisted_email?).
+  config.whitelisted_emails = ENV['email_validation_whitelisted_emails'].to_s.downcase.split(',').map(&:strip).reject(&:empty?)
+  config.whitelisted_domains = ENV['email_validation_whitelisted_domains'].to_s.downcase.split(',').map(&:strip).reject(&:empty?)
 
   # Optional parameter. With this option Truemail will validate email which contains whitelisted
   # domain only, i.e. if domain whitelisted, validation will passed to Regex, MX or SMTP validators.
