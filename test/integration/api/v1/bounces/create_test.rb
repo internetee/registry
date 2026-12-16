@@ -40,6 +40,8 @@ class BouncesApiV1CreateTest < ActionDispatch::IntegrationTest
     assert bounced_mail.email = random_mail
     assert '5.1.1', bounced_mail.status
     assert 'failed', bounced_mail.action
+    assert_equal [['added', 'AWS SES bounce notification']],
+                 BouncedMailAddress::Log.where(email: random_mail).pluck(:event, :actor)
   end
 
   def valid_bounce_request

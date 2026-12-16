@@ -258,6 +258,27 @@ class BouncedMailAddressTest < ActiveSupport::TestCase
     assert_equal registrant.email, bounced_mail.email
   end
 
+  def test_logs_added_and_removed_bounces_with_actor
+    BouncedMailAddress::Audit.set(actor: 'tester') { @bounced_mail.save! }
+    BouncedMailAddress.stub(:remove_aws_suppression, :failed) do
+      BouncedMailAddress::Audit.set(actor: 'remover') { BouncedMailAddress.remove(@bounced_mail.email) }
+    end
+
+    logs = BouncedMailAddress::Log.where(email: @bounced_mail.email).order(:id)
+    assert_equal [%w[added tester], %w[removed remover], %w[ses_suppression_failed remover]],
+                 logs.map { |log| [log.event, log.actor] }
+    assert_match 'Permanent/General: failed (5.1.1 smtp; 550 5.1.1 user unknown)', logs.first.details
+    assert_match @bounced_mail.message_id, logs.first.details
+  end
+
+  def test_log_actor_is_unknown_when_not_set_and_ses_not_configured_is_not_logged
+    @bounced_mail.save!
+    BouncedMailAddress.stub(:remove_aws_suppression, :not_configured) { BouncedMailAddress.remove(@bounced_mail.email) }
+
+    logs = BouncedMailAddress::Log.where(email: @bounced_mail.email).order(:id)
+    assert_equal [%w[added unknown], %w[removed unknown]], logs.map { |log| [log.event, log.actor] }
+  end
+
   def sns_bounce_payload
     {
       "notificationType": "Bounce",

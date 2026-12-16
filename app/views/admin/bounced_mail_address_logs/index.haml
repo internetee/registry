@@ -1,0 +1,48 @@
+= render 'shared/title', name: t('.title')
+
+.row
+  .col-md-12
+    = search_form_for @q, url: admin_bounced_mail_address_logs_path, html: { class: 'js-form', autocomplete: 'off' } do |f|
+      .row
+        .col-md-6
+          .form-group
+            = f.label :email_or_actor_or_details_cont, t('.search')
+            = f.search_field :email_or_actor_or_details_cont, class: 'form-control', placeholder: t('.search_placeholder')
+        .col-md-3
+          .form-group
+            = f.label :event_eq, t('.event')
+            = f.select :event_eq, BouncedMailAddress::Log::EVENTS.map { |e| [t(".events.#{e}"), e] }, { include_blank: t(:choose) }, class: 'form-control'
+        .col-md-3{style: 'padding-top: 25px;'}
+          %button.btn.btn-primary
+            &nbsp;
+            %span.glyphicon.glyphicon-search
+            &nbsp;
+          = link_to t('.reset_btn'), admin_bounced_mail_address_logs_path, class: 'btn btn-default'
+%hr
+
+.row
+  .col-md-12
+    .table-responsive
+      %table.table.table-hover.table-bordered.table-condensed
+        %thead
+          %tr
+            %th{class: 'col-xs-2'}= t('.time')
+            %th{class: 'col-xs-2'}= t('.event')
+            %th{class: 'col-xs-2'}= t('.email')
+            %th{class: 'col-xs-2'}= t('.actor')
+            %th{class: 'col-xs-4'}= t('.details')
+        %tbody
+          - @logs.each do |log|
+            %tr
+              %td= l(log.created_at, format: :short)
+              %td= t(".events.#{log.event}")
+              %td= log.email
+              %td= log.actor
+              %td= log.details
+
+.row
+  .col-md-6
+    = paginate @logs
+  .col-md-6.text-right
+    .pagination
+      = t(:result_count, count: @logs.total_count)

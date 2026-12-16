@@ -15,5 +15,7 @@ class BouncedEmailsCleanerJobTest < ActiveJob::TestCase
     assert_empty BouncedMailAddress.where(email: orphan.email)
     assert BouncedMailAddress.exists?(id: in_use.id)
     assert_equal [orphan.email], ses_emails
+    assert_equal ['BouncedEmailsCleanerJob: email not used by any contact'],
+                 BouncedMailAddress::Log.where(email: orphan.email, event: 'removed').distinct.pluck(:actor)
   end
 end

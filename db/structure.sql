@@ -602,6 +602,39 @@ ALTER SEQUENCE public.blocked_domains_id_seq OWNED BY public.blocked_domains.id;
 
 
 --
+-- Name: bounced_mail_address_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bounced_mail_address_logs (
+    id bigint NOT NULL,
+    email character varying NOT NULL,
+    event character varying NOT NULL,
+    actor character varying NOT NULL,
+    details text,
+    created_at timestamp without time zone NOT NULL
+);
+
+
+--
+-- Name: bounced_mail_address_logs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.bounced_mail_address_logs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: bounced_mail_address_logs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.bounced_mail_address_logs_id_seq OWNED BY public.bounced_mail_address_logs.id;
+
+
+--
 -- Name: bounced_mail_addresses; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3328,6 +3361,13 @@ ALTER TABLE ONLY public.blocked_domains ALTER COLUMN id SET DEFAULT nextval('pub
 
 
 --
+-- Name: bounced_mail_address_logs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bounced_mail_address_logs ALTER COLUMN id SET DEFAULT nextval('public.bounced_mail_address_logs_id_seq'::regclass);
+
+
+--
 -- Name: bounced_mail_addresses id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3859,6 +3899,14 @@ ALTER TABLE ONLY public.bank_transactions
 
 ALTER TABLE ONLY public.blocked_domains
     ADD CONSTRAINT blocked_domains_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: bounced_mail_address_logs bounced_mail_address_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bounced_mail_address_logs
+    ADD CONSTRAINT bounced_mail_address_logs_pkey PRIMARY KEY (id);
 
 
 --
@@ -4558,6 +4606,20 @@ CREATE INDEX index_account_activities_on_invoice_id ON public.account_activities
 --
 
 CREATE INDEX index_accounts_on_registrar_id ON public.accounts USING btree (registrar_id);
+
+
+--
+-- Name: index_bounced_mail_address_logs_on_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bounced_mail_address_logs_on_created_at ON public.bounced_mail_address_logs USING btree (created_at);
+
+
+--
+-- Name: index_bounced_mail_address_logs_on_email; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bounced_mail_address_logs_on_email ON public.bounced_mail_address_logs USING btree (email);
 
 
 --
@@ -6159,6 +6221,7 @@ INSERT INTO "schema_migrations" (version) VALUES
 ('20261016100000'),
 ('20261105100000'),
 ('20261118120000'),
-('20261118120100');
+('20261118120100'),
+('20261216100000');
 
 

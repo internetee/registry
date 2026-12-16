@@ -11,6 +11,8 @@ class EmailBounceTaskTest < ActiveSupport::TestCase
 
     assert_equal "Removed 2 bounce record(s).\nAWS SES suppression removed or already absent.\n", output
     assert_empty BouncedMailAddress.where(email: bounce.email)
+    assert_equal ['rake email_bounce:remove'],
+                 BouncedMailAddress::Log.where(email: bounce.email).where.not(event: 'added').distinct.pluck(:actor)
   end
 
   def test_remove_reports_unknown_email

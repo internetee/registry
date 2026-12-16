@@ -2,6 +2,8 @@ class BouncedMailAddress < ApplicationRecord
   validates :email, :message_id, :bounce_type, :bounce_subtype, :action, :status, presence: true
   after_destroy_commit :lift_force_delete_from_bounce
   after_create :force_delete_from_bounce
+  after_create_commit :log_added
+  after_destroy_commit :log_removed
 
   def bounce_reason
     "#{action} (#{status} #{diagnostic})"
@@ -18,7 +20,9 @@ class BouncedMailAddress < ApplicationRecord
 
   def self.remove(email)
     count = where(email: email).destroy_all.count
-    [count, remove_aws_suppression(email)]
+    ses_status = remove_aws_suppression(email)
+    Log.write(email: email, event: "ses_suppression_#{ses_status}") unless ses_status == :not_configured
+    [count, ses_status]
   end
 
   def self.params_from_json(json, bounced_record)
@@ -50,6 +54,15 @@ class BouncedMailAddress < ApplicationRecord
     ses.config.credentials.access_key_id.present?
   rescue Aws::Errors::MissingRegionError
     false
+  end
+
+  def log_added
+    Log.write(email: email, event: 'added',
+              details: "#{bounce_type}/#{bounce_subtype}: #{bounce_reason}, message #{message_id}")
+  end
+
+  def log_removed
+    Log.write(email: email, event: 'removed', details: bounce_reason)
   end
 
   def force_delete_from_bounce

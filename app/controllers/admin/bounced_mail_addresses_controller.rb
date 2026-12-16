@@ -16,7 +16,9 @@ module Admin
     # DELETE /bounced_mail_addresses/1
     def destroy
       email = @bounced_mail_address.email
-      count, ses_status = BouncedMailAddress.remove(email)
+      count, ses_status = BouncedMailAddress::Audit.set(actor: current_admin_user.id_role_username) do
+        BouncedMailAddress.remove(email)
+      end
       notice = "Removed #{count} bounce record(s) for #{email}."
       case ses_status
       when :removed
