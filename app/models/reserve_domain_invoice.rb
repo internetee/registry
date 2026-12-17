@@ -280,7 +280,7 @@ class ReserveDomainInvoice < ApplicationRecord
       'customer' => { 'name' => buyer_name, 'code' => 'ERA', 'destination' => buyer_country_code || 'EE',
                       'vat_reg_no' => buyer_vat_no },
       'invoice_lines' => domain_names.map do |name|
-        { 'product_id' => Setting.directo_reservation_product_name, 'description' => name,
+        { 'product_id' => Setting.directo_business_registry_reservation_product_code, 'description' => name,
           'quantity' => 1, 'unit' => 1, 'price' => net_price_per_domain.to_s }
       end
     }
