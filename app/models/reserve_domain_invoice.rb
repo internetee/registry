@@ -14,7 +14,8 @@ class ReserveDomainInvoice < ApplicationRecord
   HTTP_OK = '200'
   HTTP_CREATED = '201'
   ONE_OFF_CUSTOMER_URL = 'https://registry.test/eis_billing/callback'
-  DEFAULT_AMOUNT = 10.00 # this need to move to the admin panel
+  # The published price is 10 EUR + VAT per domain
+  NET_PRICE_PER_DOMAIN = BigDecimal('10')
   BUYER_ATTRIBUTES = %i[buyer_name buyer_email buyer_address buyer_country_code buyer_vat_no].freeze
 
   enum status: { pending: 0, paid: 1, cancelled: 2, failed: 3 }
@@ -32,11 +33,15 @@ class ReserveDomainInvoice < ApplicationRecord
 
   # The price is fixed when the invoice is issued, later price or VAT changes must not alter it
   before_create do
-    self.total ||= domain_names.size * DEFAULT_AMOUNT
     self.vat_rate ||= Setting.registry_vat_prc
+    self.total ||= self.class.gross_total(domain_names.size, vat_rate)
   end
 
   class << self
+    def gross_total(domain_count, vat_rate)
+      (domain_count * NET_PRICE_PER_DOMAIN * (1 + vat_rate.to_d)).round(2)
+    end
+
     def create_list_of_domains(domain_names, buyer = {})
       # TODO: need to refactor this
       normalized_names = normalize_domain_names(domain_names)
@@ -122,9 +127,11 @@ class ReserveDomainInvoice < ApplicationRecord
 
     def create_invoice_with_domains(domain_names, invoice_number: nil, user_unique_id: nil, reference_no: nil, buyer: {})
       invoice_number = fetch_invoice_number if invoice_number.nil?
+      vat_rate = Setting.registry_vat_prc.to_d
 
       build_invoice(
-        total: domain_price_calculation(domain_names),
+        total: gross_total(domain_names.size, vat_rate),
+        vat_rate: vat_rate,
         number: invoice_number,
         reference_no: reference_no,
         reserved_domain_names: domain_names,
@@ -145,7 +152,7 @@ class ReserveDomainInvoice < ApplicationRecord
 
     def build_invoice(attributes)
       reservation = new(total: attributes[:total], domain_names: attributes[:reserved_domain_names],
-                        vat_rate: Setting.registry_vat_prc)
+                        vat_rate: attributes[:vat_rate])
       InvoiceStruct.new(
         total: attributes[:total],
         number: attributes[:number],
@@ -207,10 +214,6 @@ class ReserveDomainInvoice < ApplicationRecord
 
     def success_status?(status_code)
       status_code == HTTP_OK || status_code == HTTP_CREATED
-    end
-
-    def domain_price_calculation(domain_names)
-      domain_names.count * DEFAULT_AMOUNT
     end
   end
 

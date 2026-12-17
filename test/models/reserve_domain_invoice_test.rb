@@ -290,7 +290,7 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
     assert_equal 'Future Company OÜ', invoice.buyer_name
     assert_equal 'founder@example.test', invoice.buyer_email
     assert_equal 'EE', invoice.buyer_country_code
-    assert_equal 20, invoice.total
+    assert_equal BigDecimal('24'), invoice.total
     assert_equal BigDecimal('0.2'), invoice.vat_rate
     assert_requested(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator") do |request|
       JSON.parse(request.body)['customer_name'] == 'Future Company OÜ'
@@ -298,7 +298,7 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
   end
 
   test "sends VAT matching each reservation invoice" do
-    { 1 => '1.67', 2 => '3.34', 3 => '5.01' }.each do |count, vat|
+    { 1 => '2.00', 2 => '4.00', 3 => '6.00' }.each do |count, vat|
       names = (1..count).map { |i| "vat#{count}-#{i}.test" }
       stub_request(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/reference_number_generator")
         .to_return(status: 200, body: { reference_number: "123456#{count}" }.to_json)
@@ -306,6 +306,8 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
       invoice = ReserveDomainInvoice.last
 
       assert_equal BigDecimal('0.2'), invoice.vat_rate
+      assert_equal count * 12, invoice.total
+      assert_equal BigDecimal('10'), invoice.net_price_per_domain
       assert_equal BigDecimal(vat), invoice.vat_amount
       assert_requested(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator") do |request|
         body = JSON.parse(request.body)
@@ -326,10 +328,11 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
     invoice = ReserveDomainInvoice.last
 
     assert_equal BigDecimal('0.24'), invoice.vat_rate
-    assert_equal BigDecimal('3.88'), invoice.vat_amount
+    assert_equal BigDecimal('24.80'), invoice.total
+    assert_equal BigDecimal('4.80'), invoice.vat_amount
     assert_requested(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator") do |request|
       body = JSON.parse(request.body)
-      body['vat_rate'] == '24.0' && body['vat_amount'] == '3.88'
+      body['transaction_amount'] == '24.8' && body['vat_rate'] == '24.0' && body['vat_amount'] == '4.80'
     end
   end
 
@@ -338,7 +341,8 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
     Setting.registry_vat_prc = 0.24
 
     assert_equal BigDecimal('0.2'), invoice.reload.vat_rate
-    assert_equal BigDecimal('8.33'), invoice.net_price_per_domain
+    assert_equal BigDecimal('24'), invoice.total
+    assert_equal BigDecimal('10'), invoice.net_price_per_domain
   end
 
   test "records the payment date and queues the Directo forwarding" do
