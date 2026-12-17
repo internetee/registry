@@ -1,3 +1,6 @@
+17.12.2026
+* Business registry reservation invoices now show VAT https://github.com/internetee/eis_billing_system/issues/287
+
 07.12.2026
 * Build pg from source to fix deploy on older glibc https://github.com/internetee/registry/pull/2997
 

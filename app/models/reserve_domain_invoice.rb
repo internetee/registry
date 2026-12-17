@@ -3,7 +3,7 @@
 class ReserveDomainInvoice < ApplicationRecord
   class InvoiceStruct < Struct.new(:total, :number, :buyer_name, :buyer_email,
     :description, :initiator, :reference_no, :reserved_domain_names, :user_unique_id,
-    keyword_init: true)
+    :vat_rate, :vat_amount, keyword_init: true)
   end
 
   class InvoiceResponseStruct < Struct.new(:status_code_success, :linkpay_url, :invoice_number, :details, :reserved_domain_names, :user_unique_id,
@@ -144,6 +144,8 @@ class ReserveDomainInvoice < ApplicationRecord
     end
 
     def build_invoice(attributes)
+      reservation = new(total: attributes[:total], domain_names: attributes[:reserved_domain_names],
+                        vat_rate: Setting.registry_vat_prc)
       InvoiceStruct.new(
         total: attributes[:total],
         number: attributes[:number],
@@ -153,7 +155,9 @@ class ReserveDomainInvoice < ApplicationRecord
         initiator: INITIATOR,
         reference_no: attributes[:reference_no],
         reserved_domain_names: attributes[:reserved_domain_names],
-        user_unique_id: attributes[:user_unique_id]
+        user_unique_id: attributes[:user_unique_id],
+        vat_rate: reservation.vat_rate * 100,
+        vat_amount: reservation.vat_amount
       )
     end
 
@@ -171,6 +175,8 @@ class ReserveDomainInvoice < ApplicationRecord
         domain_names: domain_names,
         metainfo: invoice.user_unique_id,
         reference_no: invoice.reference_no,
+        total: invoice.total,
+        vat_rate: invoice.vat_rate / 100,
         due_date: (Time.zone.now + Setting.days_to_keep_invoices_active.days).to_date,
         **buyer.slice(*BUYER_ATTRIBUTES)
       )

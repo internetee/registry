@@ -297,6 +297,42 @@ class ReserveDomainInvoiceTest < ActiveSupport::TestCase
     end
   end
 
+  test "sends VAT matching each reservation invoice" do
+    { 1 => '1.67', 2 => '3.34', 3 => '5.01' }.each do |count, vat|
+      names = (1..count).map { |i| "vat#{count}-#{i}.test" }
+      stub_request(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/reference_number_generator")
+        .to_return(status: 200, body: { reference_number: "123456#{count}" }.to_json)
+      ReserveDomainInvoice.create_list_of_domains(names)
+      invoice = ReserveDomainInvoice.last
+
+      assert_equal BigDecimal('0.2'), invoice.vat_rate
+      assert_equal BigDecimal(vat), invoice.vat_amount
+      assert_requested(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator") do |request|
+        body = JSON.parse(request.body)
+        body['reserved_domain_names'] == names && body['vat_rate'] == '20.0' && body['vat_amount'] == vat
+      end
+    end
+  end
+
+  test "stores the VAT rate sent even if the setting changes during billing" do
+    Setting.registry_vat_prc = 0.24
+    stub_request(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator")
+      .to_return do |_request|
+        Setting.registry_vat_prc = 0.2
+        { status: 201, body: { everypay_link: 'https://pay.test' }.to_json }
+      end
+
+    ReserveDomainInvoice.create_list_of_domains(@domain_names)
+    invoice = ReserveDomainInvoice.last
+
+    assert_equal BigDecimal('0.24'), invoice.vat_rate
+    assert_equal BigDecimal('3.88'), invoice.vat_amount
+    assert_requested(:post, "https://eis_billing_system:3000/api/v1/invoice_generator/invoice_generator") do |request|
+      body = JSON.parse(request.body)
+      body['vat_rate'] == '24.0' && body['vat_amount'] == '3.88'
+    end
+  end
+
   test "keeps the issued price when the VAT rate changes later" do
     invoice = ReserveDomainInvoice.create!(invoice_number: '12360', domain_names: @domain_names, metainfo: 'vat')
     Setting.registry_vat_prc = 0.24
