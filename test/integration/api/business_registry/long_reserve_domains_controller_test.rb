@@ -56,6 +56,20 @@ class LongReserveDomainsControllerTest < ApplicationIntegrationTest
     end
   end
 
+  test "returns the payment link with the percent-encoding the HMAC was computed over" do
+    link = 'https://pay.test/lp?customer_email=a%40b.test&customer_name=Test%20O%C3%9C&hmac=abc'
+    mock_result = OpenStruct.new(status_code_success: true, linkpay_url: link.gsub('&', '\u0026'),
+                                 invoice_number: '123456')
+
+    ReserveDomainInvoice.stub :create_list_of_domains, mock_result do
+      post api_v1_business_registry_long_reserve_domains_path,
+        params: { domain_names: @valid_domain_names }, headers: @auth_headers
+    end
+
+    assert_response :created
+    assert_equal link, JSON.parse(response.body)['linkpay_url']
+  end
+
   test "stores buyer details sent with the reservation" do
     post api_v1_business_registry_long_reserve_domains_path,
       params: { domain_names: @valid_domain_names, customer_name: 'Future Company OÜ',
