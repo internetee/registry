@@ -13,10 +13,8 @@ module Domains
       end
 
       def force_delete_fast_track
-        domain.force_delete_date = Time.zone.today +
-                                   expire_warning_period_days +
-                                   redemption_grace_period_days
-        domain.force_delete_start = Time.zone.today + 1.day
+        domain.force_delete_date = fast_track_force_delete_date
+        domain.force_delete_start = fast_track_force_delete_start
       end
 
       def force_delete_soft
@@ -36,14 +34,6 @@ module Domains
         domain.force_delete_date = domain.force_delete_start +
                                    Setting.expire_warning_period.days +
                                    Setting.redemption_grace_period.days
-      end
-
-      def redemption_grace_period_days
-        Setting.redemption_grace_period.days + 1.day
-      end
-
-      def expire_warning_period_days
-        Setting.expire_warning_period.days
       end
     end
   end

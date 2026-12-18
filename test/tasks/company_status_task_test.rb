@@ -233,6 +233,35 @@ class CompanyStatusTaskTest < ActiveSupport::TestCase
     FileUtils.remove_entry(temp_dir)
   end
 
+  test "soft_delete_company prints initiated message when force delete is scheduled" do
+    contact = contacts(:acme_ltd)
+    domain = contact.registrant_domains.first
+    main = TOPLEVEL_BINDING.eval('self')
+
+    output, = capture_io do
+      main.send(:soft_delete_company, contact)
+    end
+
+    assert_includes output, 'Soft delete process initiated'
+    assert domain.reload.force_delete_scheduled?
+  end
+
+  test "soft_delete_company prints skipped message when force delete is rejected" do
+    contact = contacts(:acme_ltd)
+    domain = contact.registrant_domains.first
+    domain.schedule_force_delete(type: :fast_track)
+    assert domain.force_delete_scheduled?
+
+    main = TOPLEVEL_BINDING.eval('self')
+    output, = capture_io do
+      main.send(:soft_delete_company, contact)
+    end
+
+    assert_includes output, 'Soft delete process skipped'
+    assert_includes output, 'Force delete procedure is already scheduled; only fast-track force delete with an earlier deletion date can replace a soft one'
+    assert_not_includes output, 'Soft delete process initiated'
+  end
+
   def run_task
     Rake::Task['company_status:check_all'].execute
   end

@@ -23,9 +23,13 @@ class MassAction
       dn = Domain.find_by(name_puny: e['domain_name'])
       log[:fail] << e['domain_name'] and next unless dn
 
-      dn.schedule_force_delete(type: :soft, notify_by_email: true, reason: e['delete_reason'])
+      outcome = dn.schedule_force_delete(type: :soft, notify_by_email: true, reason: e['delete_reason'])
 
-      log[:ok] << dn.name
+      if outcome.valid?
+        log[:ok] << dn.name
+      else
+        log[:fail] << dn.name
+      end
     end
 
     log

@@ -10,6 +10,18 @@ class MassActionTest < ActiveSupport::TestCase
     assert MassAction.process("force_delete", @csv_valid)                       
   end
 
+  def test_mass_action_marks_rejected_force_delete_as_failed
+    domains(:shop).schedule_force_delete(type: :fast_track)
+
+    log = MassAction.process("force_delete", @csv_valid)
+
+    assert_includes log[:fail], 'shop.test'
+    assert_not_includes log[:ok], 'shop.test'
+    assert_includes log[:ok], 'airport.test'
+    assert_includes log[:ok], 'library.test'
+    assert_includes log[:fail], 'nonexistant.test'
+  end
+
   def test_mass_action_proccess_with_invalid_data
     assert_not MassAction.process("force_delete", @csv_invalid) 
   end

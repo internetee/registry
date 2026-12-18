@@ -3,6 +3,7 @@ module Domains
     class SetForceDelete < Base
       def execute
         compose(CheckDiscarded, inputs.to_h)
+        compose(CheckExistingForceDelete, inputs.to_h)
 
         Domain.transaction do
           compose(PrepareDomain, inputs.to_h)

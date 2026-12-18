@@ -399,6 +399,154 @@ class CompanyRegisterStatusJobTest < ActiveSupport::TestCase
     CompanyRegister::Client.define_singleton_method(:new, original_new_method)
   end
 
+  def test_not_found_company_replaces_soft_invalid_email_force_delete_with_fast_track
+    original_new_method = CompanyRegister::Client.method(:new)
+    CompanyRegister::Client.define_singleton_method(:new) do
+      object = original_new_method.call
+      def object.simple_data(registration_number:)
+        []
+      end
+      object
+    end
+
+    @registrant_acme.update!(
+      company_register_status: nil,
+      checked_company_at: nil,
+      ident_type: 'org',
+      ident_country_code: 'EE',
+      ident: '16752073'
+    )
+
+    travel_to Time.zone.parse('2010-07-05')
+    assert @registrant_acme.registrant_domains.any?
+
+    @registrant_acme.registrant_domains.each do |domain|
+      domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+      domain.schedule_force_delete(
+        type: :soft,
+        notify_by_email: true,
+        reason: 'invalid_email',
+        email: 'invalid-email@example.test'
+      )
+    end
+
+    assert @registrant_acme.registrant_domains.all? { |domain| domain.force_delete_type.to_s == 'soft' }
+
+    CompanyRegisterStatusJob.perform_now(0)
+
+    @registrant_acme.reload
+    assert_equal Contact::NOT_FOUND, @registrant_acme.company_register_status
+    @registrant_acme.registrant_domains.each do |domain|
+      assert_equal 'fast_track', domain.force_delete_type
+      assert_equal Date.parse('2010-08-20'), domain.force_delete_date.to_date
+      assert_nil domain.template_name
+    end
+  ensure
+    CompanyRegister::Client.define_singleton_method(:new, original_new_method)
+  end
+
+  def test_deleted_company_replaces_soft_invalid_email_force_delete_with_fast_track
+    original_new_method = CompanyRegister::Client.method(:new)
+    CompanyRegister::Client.define_singleton_method(:new) do
+      object = original_new_method.call
+      def object.simple_data(registration_number:)
+        [Company.new('16752073', 'ACME Ltd', DELETED)]
+      end
+      object
+    end
+
+    @registrant_acme.update!(
+      company_register_status: nil,
+      checked_company_at: nil,
+      ident_type: 'org',
+      ident_country_code: 'EE',
+      ident: '16752073'
+    )
+
+    travel_to Time.zone.parse('2010-07-05')
+    assert @registrant_acme.registrant_domains.any?
+
+    @registrant_acme.registrant_domains.each do |domain|
+      domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+      domain.schedule_force_delete(
+        type: :soft,
+        notify_by_email: true,
+        reason: 'invalid_email',
+        email: 'invalid-email@example.test'
+      )
+    end
+
+    assert @registrant_acme.registrant_domains.all? { |domain| domain.force_delete_type.to_s == 'soft' }
+
+    CompanyRegisterStatusJob.perform_now(0)
+
+    @registrant_acme.reload
+    assert_equal Contact::DELETED, @registrant_acme.company_register_status
+    @registrant_acme.registrant_domains.each do |domain|
+      assert_equal 'fast_track', domain.force_delete_type
+      assert_equal Date.parse('2010-08-20'), domain.force_delete_date.to_date
+      assert_nil domain.template_name
+    end
+  ensure
+    CompanyRegister::Client.define_singleton_method(:new, original_new_method)
+  end
+
+  def test_repeated_company_force_delete_attempt_is_a_noop
+    original_new_method = CompanyRegister::Client.method(:new)
+    CompanyRegister::Client.define_singleton_method(:new) do
+      object = original_new_method.call
+      def object.simple_data(registration_number:)
+        []
+      end
+      object
+    end
+
+    @registrant_acme.update!(
+      company_register_status: nil,
+      checked_company_at: nil,
+      ident_type: 'org',
+      ident_country_code: 'EE',
+      ident: '16752073'
+    )
+
+    travel_to Time.zone.parse('2010-07-05')
+    domain = @registrant_acme.registrant_domains.first
+    assert domain
+
+    domain.update!(valid_to: Time.zone.parse('2012-08-05'))
+    domain.schedule_force_delete(
+      type: :soft,
+      notify_by_email: true,
+      reason: 'invalid_email',
+      email: 'invalid-email@example.test'
+    )
+
+    CompanyRegisterStatusJob.perform_now(0)
+    domain.reload
+
+    assert_equal 'fast_track', domain.force_delete_type
+    original_type = domain.force_delete_type
+    original_start = domain.force_delete_start
+    original_date = domain.force_delete_date
+    original_notifications_count = domain.registrar.notifications.count
+
+    @registrant_acme.update!(company_register_status: nil, checked_company_at: nil)
+    original_emails_count = ActionMailer::Base.deliveries.count
+    travel_to Time.zone.parse('2010-07-06')
+    CompanyRegisterStatusJob.perform_now(0)
+
+    domain.reload
+    @registrant_acme.reload
+    assert_equal Contact::NOT_FOUND, @registrant_acme.company_register_status
+    assert_equal original_type, domain.force_delete_type
+    assert_equal original_start, domain.force_delete_start
+    assert_equal original_date, domain.force_delete_date
+    assert_equal original_notifications_count, domain.registrar.notifications.count
+    assert_equal original_emails_count, ActionMailer::Base.deliveries.count
+  ensure
+    CompanyRegister::Client.define_singleton_method(:new, original_new_method)
+  end
+
   def test_registered_company_with_force_delete_gets_lifted
     original_new_method = CompanyRegister::Client.method(:new)
     CompanyRegister::Client.define_singleton_method(:new) do
