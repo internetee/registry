@@ -1,5 +1,6 @@
-17.12.2026
+18.12.2026
 * Business registry domain reservation is charged 10 EUR + VAT per domain and its invoices show VAT https://github.com/internetee/eis_billing_system/issues/287
+* Improved handling of multi ForceDelete situations https://github.com/internetee/registry/issues/2993
 
 07.12.2026
 * Build pg from source to fix deploy on older glibc https://github.com/internetee/registry/pull/2997
