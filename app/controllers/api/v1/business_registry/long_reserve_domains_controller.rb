@@ -34,9 +34,9 @@ module Api
 
         private
 
+        # The HMAC covers the percent-encoded query; unescaping it (%40 -> @) makes EveryPay reject the link
         def decode_linkpay_url(url)
-          return url if url.blank?
-          CGI.unescape(url.gsub('\u0026', '&'))
+          url&.gsub('\u0026', '&')
         end
 
         # Optional; same names as the invoice PDF endpoint takes
