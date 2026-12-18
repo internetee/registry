@@ -15,6 +15,8 @@ module EisBilling
     def parse_invoice
       {
         transaction_amount: invoice.total.to_s,
+        vat_rate: invoice.vat_rate.to_d.to_s('F'),
+        vat_amount: format('%.2f', invoice.vat_amount.round(2)),
         order_reference: invoice.number,
         customer_name: invoice.buyer_name,
         customer_email: invoice.buyer_email,
