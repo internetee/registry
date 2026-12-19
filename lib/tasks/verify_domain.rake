@@ -3,13 +3,10 @@ require 'rake_option_parser_boilerplate'
 require 'syslog/logger'
 require 'active_record'
 
-SPAM_PROTECT_TIMEOUT = 30.seconds
-
 task verify_domain: :environment do
   options = {
     domain_name: nil,
     check_level: 'mx',
-    spam_protect: false,
   }
   banner = 'Usage: rake verify_domain -- [options]'
   options = RakeOptionParserBoilerplate.process_args(options: options,

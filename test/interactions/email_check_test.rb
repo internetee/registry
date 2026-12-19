@@ -141,7 +141,92 @@ class EmailCheckTest < ActiveSupport::TestCase
     assert result
   end
 
+  def test_smtp_greylisting_is_not_saved_when_retry_is_allowed
+    assert_nil smtp_check(smtp_failure('450 4.2.0 <john@inbox.test>: Recipient address rejected: Greylisted'))
+    assert_empty @contact.validation_events
+  end
+
+  def test_smtp_policy_rejection_is_temporary
+    assert_nil smtp_check(smtp_failure("550-5.7.25 The IP address sending this message does not have a PTR record setup\n" \
+                                       '550 5.7.25 user mailbox not checked'))
+    assert_empty @contact.validation_events
+  end
+
+  def test_smtp_connection_error_is_temporary
+    assert_nil smtp_check(smtp_failure(nil, connection: 'connection timed out'))
+    assert_empty @contact.validation_events
+  end
+
+  def test_smtp_unknown_user_is_saved_as_failure_at_once
+    assert_equal false, smtp_check(smtp_failure('550 5.1.1 <john@inbox.test>: Recipient address rejected: User unknown'))
+
+    event = @contact.validation_events.last
+    assert event.failed?
+    assert_equal 'smtp', event.check_level
+    assert_nil event.event_data['temporary_error']
+  end
+
+  def test_temporary_error_after_failed_smtp_check_is_saved_as_failure
+    smtp_check(smtp_failure('550 5.1.1 user unknown'))
+    travel 1.minute
+
+    assert_equal false, smtp_check(smtp_failure('450 4.7.1 Try again later'))
+    assert_equal 2, @contact.validation_events.count
+    assert @contact.validation_events.order(:created_at).last.event_data['temporary_error']
+  end
+
+  def test_temporary_error_is_saved_as_failure_when_retry_is_not_allowed
+    assert_equal false, smtp_check(smtp_failure('450 4.7.1 Try again later'), retry_temporary_error: false)
+    assert @contact.validation_events.last.event_data['temporary_error']
+  end
+
+  def test_smtp_success_removes_email_from_bounce_list
+    bounce = bounced_mail_addresses(:one)
+    bounce.update_columns(email: @contact.email)
+
+    assert smtp_check(truemail_validator(success: true, validation_type: :smtp))
+    assert_nil BouncedMailAddress.find_by(id: bounce.id)
+  end
+
+  def test_whitelisted_success_keeps_email_in_bounce_list
+    bounce = bounced_mail_addresses(:one)
+    bounce.update_columns(email: @contact.email)
+
+    assert smtp_check(truemail_validator(success: true, validation_type: :whitelist))
+    assert BouncedMailAddress.find_by(id: bounce.id)
+  end
+
+  def test_mx_success_keeps_failed_smtp_checks_of_the_same_email
+    smtp_check(smtp_failure('550 5.1.1 user unknown'))
+    travel 1.minute
+
+    Truemail.stub(:validate, truemail_validator(success: true)) do
+      Actions::EmailCheck.new(email: @contact.email, validation_eventable: @contact, check_level: 'mx').call
+    end
+
+    assert_equal %w[mx smtp], @contact.validation_events.map(&:check_level).sort
+  end
+
   private
+
+  def smtp_check(validator, retry_temporary_error: true)
+    Truemail.stub(:validate, validator) do
+      Actions::EmailCheck.new(email: @contact.email, validation_eventable: @contact,
+                              check_level: 'smtp', retry_temporary_error: retry_temporary_error).call
+    end
+  end
+
+  def smtp_failure(rcptto_error, **errors)
+    errors[:rcptto] = rcptto_error if rcptto_error
+    request = OpenStruct.new(host: '127.0.0.1', response: OpenStruct.new(errors: errors))
+    truemail_validator(success: false, errors: { smtp: 'smtp error' }, smtp_debug: [request])
+  end
+
+  def truemail_validator(success:, validation_type: :smtp, errors: {}, smtp_debug: nil)
+    OpenStruct.new(validation_type: validation_type,
+                   result: OpenStruct.new(success: success, email: @contact.email, domain: 'inbox.test',
+                                          errors: errors, smtp_debug: smtp_debug))
+  end
 
   def trumail_result
     OpenStruct.new(success: false,

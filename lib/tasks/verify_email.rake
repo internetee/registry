@@ -3,17 +3,19 @@ require 'rake_option_parser_boilerplate'
 require 'syslog/logger'
 require 'active_record'
 
-SPAM_PROTECT_TIMEOUT = 30.seconds
-
 namespace :verify_email do
-  # bundle exec rake verify_email:check_all -- --check_level=mx --spam_protect=true
-  # bundle exec rake verify_email:check_all -- -dshop.test -cmx -strue
-  desc 'Starts verifying email jobs with optional check level and spam protection'
+  # bundle exec rake verify_email:check_all -- --check_level=mx
+  # bundle exec rake verify_email:check_all -- -dshop.test -cmx
+  # Custom list, 10 emails every 10 minutes not to flood mail servers:
+  # bundle exec rake verify_email:check_all -- --emails=a@shop.test,b@shop.test --check_level=smtp --batch_size=10 --batch_interval=10
+  desc 'Starts verifying email jobs with optional email list, check level and batches'
   task check_all: :environment do
     options = {
       domain_name: nil,
+      emails: nil,
       check_level: 'mx',
-      spam_protect: false,
+      batch_size: nil,
+      batch_interval: 10,
     }
     banner = 'Usage: rake verify_email:check_all -- [options]'
     options = RakeOptionParserBoilerplate.process_args(options: options,
@@ -27,18 +29,23 @@ namespace :verify_email do
 end
 
 def enqueue_email_verification(email_contacts, options)
-  email_contacts.each do |email|
-    VerifyEmailsJob.set(wait_until: spam_protect_timeout(options))
+  email_contacts.each_with_index do |email, index|
+    VerifyEmailsJob.set(wait: batch_delay(index, options))
                    .perform_later(email: email, check_level: options[:check_level])
   end
 end
 
-def spam_protect_timeout(options)
-  options[:spam_protect] ? 0.seconds : SPAM_PROTECT_TIMEOUT
+# Batch N starts N * batch_interval minutes after the first one; no batches run everything at once.
+def batch_delay(index, options)
+  return 0 unless options[:batch_size].to_i.positive?
+
+  (index / options[:batch_size]) * options[:batch_interval].minutes
 end
 
 def prepare_contacts(options)
-  if options[:domain_name].present?
+  if options[:emails].present?
+    options[:emails].map(&:strip).reject(&:empty?).uniq
+  elsif options[:domain_name].present?
     contacts_by_domain(options[:domain_name])
   else
     unvalidated_and_failed_contacts_emails
@@ -73,7 +80,9 @@ end
 def opts_hash
   {
     domain_name: ['-d [DOMAIN_NAME]', '--domain_name [DOMAIN_NAME]', String],
+    emails: ['-e [EMAILS]', '--emails [EMAILS]', Array],
     check_level: ['-c [CHECK_LEVEL]', '--check_level [CHECK_LEVEL]', String],
-    spam_protect: ['-s [SPAM_PROTECT]', '--spam_protect [SPAM_PROTECT]', FalseClass],
+    batch_size: ['-b [BATCH_SIZE]', '--batch_size [BATCH_SIZE]', Integer],
+    batch_interval: ['-i [MINUTES]', '--batch_interval [MINUTES]', Integer],
   }
 end
