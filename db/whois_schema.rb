@@ -25,6 +25,7 @@ ActiveRecord::Schema.define(version: 2018_11_02_124618) do
     t.inet "ip_address"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "message_id"
     t.index ["email"], name: "index_contact_requests_on_email"
     t.index ["ip_address"], name: "index_contact_requests_on_ip_address"
     t.index ["secret"], name: "index_contact_requests_on_secret", unique: true

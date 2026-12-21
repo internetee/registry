@@ -18,7 +18,7 @@ class ContactRequest < ApplicationRecord
   def update_record(params)
     self.status = params['status'] if params['status']
     self.ip_address = params['ip'] if params['ip']
-    self.message_id = params['ip'] if params['message_id']
+    self.message_id = params['message_id'] if params['message_id']
     save!
   end
 

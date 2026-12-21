@@ -28,7 +28,7 @@ class ApiV1ContactRequestTest < ActionDispatch::IntegrationTest
 
     contact_request = ContactRequest.last
     assert_equal contact_request.email, random_mail
-    assert ContactRequest::STATUS_NEW, contact_request.status
+    assert_equal ContactRequest::STATUS_NEW, contact_request.status
   end
 
   def test_updates_existing_contact_request
@@ -38,7 +38,46 @@ class ApiV1ContactRequestTest < ActionDispatch::IntegrationTest
     assert_response :ok
 
     @contact_request.reload
-    assert ContactRequest::STATUS_CONFIRMED, @contact_request.status
+    assert_equal ContactRequest::STATUS_CONFIRMED, @contact_request.status
+  end
+
+  def test_saves_message_id
+    request_body = { 'contact_request' => { 'message_id' => 'ses-message-id' } }
+
+    put api_v1_contact_request_path(@contact_request.id), params: request_body, headers: @headers
+    assert_response :ok
+
+    @contact_request.reload
+    assert_equal 'ses-message-id', @contact_request.message_id
+    assert_equal ContactRequest::STATUS_NEW, @contact_request.status
+  end
+
+  def test_saves_ip_and_message_id_to_own_columns
+    request_body = { 'contact_request' => { 'ip' => '192.0.2.1', 'message_id' => 'ses-message-id' } }
+
+    put api_v1_contact_request_path(@contact_request.id), params: request_body, headers: @headers
+    assert_response :ok
+
+    @contact_request.reload
+    assert_equal IPAddr.new('192.0.2.1'), @contact_request.ip_address
+    assert_equal 'ses-message-id', @contact_request.message_id
+  end
+
+  def test_status_update_keeps_message_id
+    @contact_request.update!(message_id: 'ses-message-id')
+    request_body = { 'contact_request' => { 'status' => ContactRequest::STATUS_CONFIRMED,
+                                            'ip' => '192.0.2.1' } }
+
+    put api_v1_contact_request_path(@contact_request.id), params: request_body, headers: @headers
+    assert_response :ok
+
+    @contact_request.reload
+    assert_equal 'ses-message-id', @contact_request.message_id
+  end
+
+  def test_update_returns_not_found_for_unknown_id
+    put api_v1_contact_request_path(0), params: @json_update, headers: @headers
+    assert_response :not_found
   end
 
   def test_not_updates_if_status_error
@@ -49,7 +88,7 @@ class ApiV1ContactRequestTest < ActionDispatch::IntegrationTest
     assert_response 400
 
     @contact_request.reload
-    assert ContactRequest::STATUS_NEW, @contact_request.status
+    assert_equal ContactRequest::STATUS_NEW, @contact_request.status
   end
 
   def valid_contact_request_create

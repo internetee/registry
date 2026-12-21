@@ -22,7 +22,7 @@ module Api
 
       def process_id(id)
         record = ContactRequest.find_by(id: id)
-        return :not_found unless record
+        return head(:not_found) unless record
 
         record.update_record(contact_request_params)
         render json: record, status: :ok
