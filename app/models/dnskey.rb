@@ -10,18 +10,11 @@ class Dnskey < ApplicationRecord
   validate :validate_flags
   validate :validate_public_key
 
-  before_save lambda {
-    generate_digest if will_save_change_to_public_key? && !will_save_change_to_ds_digest?
-  }
-
-  before_save lambda {
-    if (will_save_change_to_public_key? ||
-        will_save_change_to_flags? ||
-        will_save_change_to_alg? ||
-        will_save_change_to_protocol?) &&
-       !will_save_change_to_ds_key_tag?
-      generate_ds_key_tag
-    end
+  before_save :regenerate_ds_record, if: lambda {
+    will_save_change_to_public_key? ||
+      will_save_change_to_flags? ||
+      will_save_change_to_alg? ||
+      will_save_change_to_protocol?
   }
 
   # IANA numbers, single authority list
@@ -82,6 +75,14 @@ class Dnskey < ApplicationRecord
 
   def public_key=(value)
     super(value&.strip&.delete(' '))
+  end
+
+  def regenerate_ds_record
+    # a key without ZoneFlag must not have a DS record
+    return assign_attributes(ds_key_tag: nil, ds_alg: nil, ds_digest_type: nil, ds_digest: nil) if flags&.zero?
+
+    generate_digest unless will_save_change_to_ds_digest?
+    generate_ds_key_tag unless will_save_change_to_ds_key_tag?
   end
 
   def generate_digest
@@ -156,7 +157,7 @@ class Dnskey < ApplicationRecord
   class << self
     def int_to_hex(num)
       num = num.to_s(16)
-      num.prepend('0') if num.length.odd?
+      num.length.odd? ? "0#{num}" : num
     end
 
     def hex_to_bin(num)
