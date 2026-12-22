@@ -19,7 +19,7 @@ gem 'figaro', '~> 1.2'
 # model related
 gem 'paper_trail', '~> 14.0'
 # precompiled pg >= 1.6 needs GLIBC 2.29+, test servers have older glibc
-gem 'pg', '1.6.3', force_ruby_platform: true
+gem 'pg', '1.7.0', force_ruby_platform: true
 # 1.8 is for Rails < 5.0
 gem 'ransack', '~> 4.0.0'
 gem 'truemail', '~> 3.0' # validates email by regexp, mail server existence and address existence
