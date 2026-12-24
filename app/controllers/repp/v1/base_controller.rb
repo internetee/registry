@@ -44,11 +44,11 @@ module Repp
         )
       end
 
-      def render_domain_command_success(pending:)
+      def render_domain_command_success(pending:, message: nil)
         data = { domain: { name: @domain.name } }
         return render_action_pending_success(data: data) if pending
 
-        render_success(data: data)
+        render_success(message: message, data: data)
       end
 
       def epp_errors
