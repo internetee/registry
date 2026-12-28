@@ -81,7 +81,7 @@ gem 'wkhtmltopdf-binary', '~> 0.12.6.1'
 gem 'net-ftp'
 
 group :development, :test do
-  gem 'pry', '0.15.2'
+  gem 'pry', '0.16.1'
 end
 
 group :test do
