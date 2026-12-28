@@ -493,6 +493,45 @@ class EppContactCreateBaseTest < EppTestCase
     assert_correct_against_schema response_xml
   end
 
+  def test_returns_command_failed_when_company_register_is_unavailable
+    request_xml = <<-XML
+      <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+      <epp xmlns="#{Xsd::Schema.filename(for_prefix: 'epp-ee', for_version: '1.0')}">
+        <command>
+          <create>
+            <contact:create xmlns:contact="#{Xsd::Schema.filename(for_prefix: 'contact-ee', for_version: '1.1')}">
+              <contact:postalInfo>
+                <contact:name>new</contact:name>
+              </contact:postalInfo>
+              <contact:voice>+1.2</contact:voice>
+              <contact:email>new@registrar.test</contact:email>
+            </contact:create>
+          </create>
+          <extension>
+            <eis:extdata xmlns:eis="#{Xsd::Schema.filename(for_prefix: 'eis', for_version: '1.0')}">
+              <eis:ident type="org" cc="EE">70000313</eis:ident>
+            </eis:extdata>
+          </extension>
+        </command>
+      </epp>
+    XML
+
+    client = CompanyRegister::Client.new
+    assert_no_difference 'Contact.count' do
+      client.stub :simple_data, ->(**) { raise CompanyRegister::NotAvailableError } do
+        CompanyRegister::Client.stub :new, client do
+          post epp_create_path, params: { frame: request_xml },
+               headers: { 'HTTP_COOKIE' => 'session=api_bestnames' }
+        end
+      end
+    end
+
+    response_xml = Nokogiri::XML(response.body)
+    assert_epp_response :command_failed
+    assert_correct_against_schema response_xml
+    assert_includes response.body, 'Business registry is currently unavailable, please try again later'
+  end
+
   def test_returns_error_response_if_throttled
     ENV["shunter_default_threshold"] = '1'
     ENV["shunter_enabled"] = 'true'

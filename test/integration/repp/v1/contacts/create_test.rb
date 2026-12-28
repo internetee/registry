@@ -221,6 +221,34 @@ class ReppV1ContactsCreateTest < ActionDispatch::IntegrationTest
     CompanyRegister::Client.define_singleton_method(:new, original_new_method)
   end
 
+  def test_returns_unavailable_error_if_company_register_is_down
+    request_body = {
+      contact: {
+        name: 'Donald Trump',
+        phone: '+372.51111112',
+        email: 'donald@trumptower.com',
+        ident: {
+          ident_type: 'org',
+          ident_country_code: 'EE',
+          ident: '70000313',
+        },
+      },
+    }
+
+    assert_no_difference 'Contact.count' do
+      @company_register_stub.stub :simple_data, ->(**) { raise CompanyRegister::NotAvailableError } do
+        CompanyRegister::Client.stub :new, @company_register_stub do
+          post '/repp/v1/contacts', headers: @auth_headers, params: request_body
+        end
+      end
+    end
+    json = JSON.parse(response.body, symbolize_names: true)
+
+    assert_response :bad_request
+    assert_equal 2400, json[:code]
+    assert_equal 'Business registry is currently unavailable, please try again later', json[:message]
+  end
+
   def test_skip_company_validation_if_flag_is_set
     ENV['allow_validate_business_contacts'] = 'false'
     original_new_method = CompanyRegister::Client.method(:new)

@@ -46,6 +46,8 @@ class CompanyRegisterStatusJob < ApplicationJob
     update_validation_company_status(contact: contact, status: company_status)
   rescue CompanyRegister::SOAPFaultError => e
     Rails.logger.error("SOAPFaultError for contact #{contact.id} (#{contact.ident}): #{e.message}. Skipping contact.")
+  rescue CompanyRegister::NotAvailableError
+    Rails.logger.error("Company register unavailable for contact #{contact.id} (#{contact.ident}). Skipping contact.")
   end
 
 
