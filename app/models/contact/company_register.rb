@@ -17,8 +17,9 @@ module Contact::CompanyRegister
     return unless is_contact_estonian_org?
 
     company_register.simple_data(registration_number: ident.to_s)
-  rescue CompanyRegister::NotAvailableError
-    []
+  rescue CompanyRegister::NotAvailableError => e
+    Rails.logger.error("Company register unavailable for #{ident}: #{(e.cause || e).message.truncate(200)}")
+    raise e
   rescue CompanyRegister::SOAPFaultError => e
     Rails.logger.error("SOAP Fault getting company data for #{ident}: #{e.message}")
     raise e

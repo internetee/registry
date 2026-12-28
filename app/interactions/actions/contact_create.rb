@@ -113,6 +113,10 @@ module Actions
       contact.add_epp_error('2003', nil, 'ident', I18n.t('errors.messages.company_not_registered'))
 
       @error = true
+    rescue CompanyRegister::NotAvailableError
+      contact.add_epp_error('2400', nil, nil, I18n.t('errors.messages.company_register_unavailable'))
+
+      @error = true
     end
 
     def maybe_attach_legal_doc

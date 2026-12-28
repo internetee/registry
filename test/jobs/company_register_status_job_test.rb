@@ -295,6 +295,29 @@ class CompanyRegisterStatusJobTest < ActiveSupport::TestCase
     CompanyRegister::Client.define_singleton_method(:new, original_new_method)
   end
 
+  def test_skips_contact_when_company_register_is_unavailable
+    @registrant_acme.update!(
+      company_register_status: nil,
+      checked_company_at: nil,
+      ident_type: 'org',
+      ident_country_code: 'EE',
+      ident: '16752073'
+    )
+    assert @registrant_acme.registrant_domains.any?
+
+    client = CompanyRegister::Client.new
+    client.stub :simple_data, ->(**) { raise CompanyRegister::NotAvailableError } do
+      CompanyRegister::Client.stub :new, client do
+        CompanyRegisterStatusJob.perform_now(0)
+      end
+    end
+
+    @registrant_acme.reload
+    assert_nil @registrant_acme.company_register_status
+    assert_nil @registrant_acme.checked_company_at
+    assert @registrant_acme.registrant_domains.none?(&:force_delete_scheduled?)
+  end
+
   def test_sampling_excludes_not_found_contacts_permanently
     original_new_method = CompanyRegister::Client.method(:new)
     CompanyRegister::Client.define_singleton_method(:new) do
